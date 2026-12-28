@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PasteBounce</string>
+    <string name="not_set_up">Fill in the connection settings to start</string>
+    <string name="pick_photos">Photos and screenshots</string>
+    <string name="pick_files">Any file</string>
+    <string name="share_hint">Or tap Share in any app and choose PasteBounce.</string>
+    <string name="connection">Connection settings</string>
+    <string name="setup_help">All three are shown in the PasteBounce window on your computer.</string>
+    <string name="label_host">PC address</string>
+    <string name="label_port">Port</string>
+    <string name="label_code">Pairing code</string>
+    <string name="hint_host">192.168.1.20</string>
+    <string name="hint_code">ABCD-EFGH-JKLM-NPQR</string>
+    <string name="save_test">Save and test</string>
+    <string name="error_host">Enter your PC\'s address</string>
+    <string name="error_port">Enter a port from 1 to 65535</string>
+    <string name="error_code">The code has 16 letters and digits</string>
+    <string name="vpn_switch">Turn on the VPN when needed</string>
+    <string name="vpn_off_switch">Turn it off again after sending</string>
+    <string name="vpn_profile">Profile: %1$s (tap to change)</string>
+    <string name="vpn_pick">Which VPN profile?</string>
+    <string name="vpn_missing">OpenVPN for Android isn\'t installed.</string>
+    <string name="vpn_no_profiles">OpenVPN for Android has no profiles yet.</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+</resources>

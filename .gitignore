@@ -1,0 +1,31 @@
+# Never commit signing keys
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore.properties
+
+# Working notes, not part of the public project
+HANDOFF.md
+NOTES-v1-setup.md
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Android
+android/.gradle/
+android/**/build/
+android/local.properties
+android/.kotlin/
+*.apk
+*.aab
+
+# Windows
+windows/bin/
+windows/obj/
+*.exe
+
+.idea/
+.vs/
+*.user
+.DS_Store
+Thumbs.db
