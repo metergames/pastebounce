@@ -1,14 +1,25 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Build with: dotnet build -c Release   (or open in Visual Studio / Rider) -->
+  <!-- Build with: dotnet build windows -c Release -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net48</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <LangVersion>7.3</LangVersion>
-    <AssemblyName>PasteBounce</AssemblyName>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DebugType>none</DebugType>
     <RootNamespace>PasteBounce</RootNamespace>
+    <AssemblyName>PasteBounce</AssemblyName>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- The release workflow passes the version from the tag: -p:Version=1.2.3 -->
+    <Version>0.0.1</Version>
+    <!-- Windows shows this name in Task Manager, notifications and Settings > Apps > Startup. -->
+    <AssemblyTitle>PasteBounce</AssemblyTitle>
+    <Product>PasteBounce</Product>
+    <Company>PasteBounce</Company>
+    <Description>PasteBounce</Description>
+    <Copyright>MIT License</Copyright>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>

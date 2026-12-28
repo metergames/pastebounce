@@ -2,8 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading;
 
@@ -13,6 +16,7 @@ namespace PasteBounce
     {
         public readonly List<string> Files = new List<string>();
         public string Text;
+        public string From;
         public int Expected;
         public bool Any { get { return Files.Count > 0 || Text != null; } }
     }
@@ -20,54 +24,72 @@ namespace PasteBounce
     /// <summary>Waits for the phone. Blocks in Accept, so it uses no CPU while idle.</summary>
     internal sealed class Server
     {
-        private const int MaxConnections = 8;
+        /// <summary>Connections that haven't shown yet that they know the pairing code.</summary>
+        private const int MaxStrangers = 8;
+        private const int MaxPhones = 32;
+        private static readonly TimeSpan SignOfLife = TimeSpan.FromMinutes(5);
 
         private readonly Settings _settings;
+        private readonly Outbox _outbox;
         private readonly Func<Received, Outcome> _deliver;
+        private readonly X509Certificate2 _certificate;
+        private readonly byte[] _fingerprint;
         private readonly object _nameLock = new object();
         private TcpListener _listener;
-        private int _connections;
+        private int _strangers;
+        private int _phones;
 
-        public Server(Settings settings, Func<Received, Outcome> deliver)
+        public Server(Settings settings, Outbox outbox, Func<Received, Outcome> deliver)
         {
             _settings = settings;
+            _outbox = outbox;
             _deliver = deliver;
+            _certificate = Identity.LoadOrCreate(settings);
+            using (var sha = SHA256.Create()) _fingerprint = sha.ComputeHash(_certificate.RawData);
         }
 
-        public void Start()
+        /// <summary>Starts listening, or moves to another port. Throws a SocketException if the port is taken.</summary>
+        public void Listen(int port)
         {
-            _listener = new TcpListener(IPAddress.Any, _settings.Port);
-            _listener.Server.ExclusiveAddressUse = true;
-            _listener.Start(8);
-            new Thread(AcceptLoop) { IsBackground = true, Name = "accept" }.Start();
+            var next = new TcpListener(IPAddress.Any, port);
+            next.Server.ExclusiveAddressUse = true;
+            next.Start(8);
+            Stop();
+            _listener = next;
+            new Thread(() => AcceptLoop(next)) { IsBackground = true, Name = "accept" }.Start();
         }
 
-        private void AcceptLoop()
+        public void Stop()
+        {
+            TcpListener old = _listener;
+            _listener = null;
+            if (old != null) old.Stop();
+        }
+
+        private void AcceptLoop(TcpListener listener)
         {
             while (true)
             {
                 TcpClient client;
-                try { client = _listener.AcceptTcpClient(); }
+                try { client = listener.AcceptTcpClient(); }
                 catch (ObjectDisposedException) { return; }
                 catch (InvalidOperationException) { return; }
-                catch (SocketException) { Thread.Sleep(500); continue; }
+                catch (SocketException)
+                {
+                    if (listener != _listener) return; // Moved to another port, or quitting.
+                    Thread.Sleep(500);
+                    continue;
+                }
 
-                if (!IsPrivate(((IPEndPoint)client.Client.RemoteEndPoint).Address) || _connections >= MaxConnections)
+                if (!IsPrivate(((IPEndPoint)client.Client.RemoteEndPoint).Address)
+                    || !Network.Accepts(_settings.Network, ((IPEndPoint)client.Client.LocalEndPoint).Address)
+                    || _strangers >= MaxStrangers || _phones >= MaxPhones)
                 {
                     client.Close();
                     continue;
                 }
-                Interlocked.Increment(ref _connections);
-                new Thread(() =>
-                {
-                    try { Handle(client); }
-                    catch (Exception e) { Log.Write("Connection ended: " + e.Message); }
-                    finally
-                    {
-                        client.Close();
-                        Interlocked.Decrement(ref _connections);
-                    }
-                }) { IsBackground = true, Name = "phone" }.Start();
+                Interlocked.Increment(ref _strangers);
+                new Thread(() => Serve(client)) { IsBackground = true, Name = "phone" }.Start();
             }
         }
 
@@ -82,45 +104,183 @@ namespace PasteBounce
                 || (b[0] == 100 && b[1] >= 64 && b[1] <= 127);
         }
 
-        private void Handle(TcpClient client)
+        private void Serve(TcpClient client)
         {
-            client.NoDelay = true;
-            client.ReceiveTimeout = 10000;
-            client.SendTimeout = 10000;
-            NetworkStream net = client.GetStream();
+            bool known = false;
+            try
+            {
+                client.NoDelay = true;
+                client.ReceiveTimeout = 10000;
+                client.SendTimeout = 10000;
+                using (var tls = new SslStream(client.GetStream(), false))
+                {
+                    if (!Encrypt(tls)) return;
+                    Phone phone = Greet(tls);
+                    if (phone == null) return;
 
-            // --- Prove both sides know the pairing code ---
+                    known = true;
+                    Interlocked.Increment(ref _phones);
+                    Interlocked.Decrement(ref _strangers);
+                    client.ReceiveTimeout = 60000;
+                    client.SendTimeout = 60000;
+                    Answer(tls, phone, client);
+                }
+            }
+            catch (EndOfStreamException) { /* The phone hung up between two requests or gave up partway. */ }
+            catch (Exception e) { Log.Write("Connection ended: " + e.Message); }
+            finally
+            {
+                client.Close();
+                if (known) Interlocked.Decrement(ref _phones);
+                else Interlocked.Decrement(ref _strangers);
+            }
+        }
+
+        /// <summary>There is deliberately no way around this: whoever doesn't speak TLS is sent away.</summary>
+        private bool Encrypt(SslStream tls)
+        {
+            try
+            {
+                // Windows 10 doesn't offer TLS 1.3 and refuses when it is asked to.
+                bool windows11 = Environment.OSVersion.Version.Build >= 20348;
+                tls.AuthenticateAsServer(_certificate, false, windows11 ? SslProtocols.Tls12 | SslProtocols.Tls13 : SslProtocols.Tls12, false);
+                return tls.IsEncrypted;
+            }
+            catch (Exception e) when (e is AuthenticationException || e is IOException || e is System.ComponentModel.Win32Exception)
+            {
+                Log.Write("Refused a connection that couldn't be encrypted: " + e.Message);
+                return false;
+            }
+        }
+
+        /// <summary>Both sides prove that they know the pairing code. Null when the phone didn't.</summary>
+        private Phone Greet(Stream net)
+        {
             var nonceS = new byte[Protocol.NonceLength];
             using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(nonceS);
-            net.Write(Protocol.Magic, 0, Protocol.Magic.Length);
-            net.Write(nonceS, 0, nonceS.Length);
+            Protocol.Answer(net, s => { s.Write(Protocol.Magic, 0, Protocol.Magic.Length); s.Write(nonceS, 0, nonceS.Length); });
 
             byte[] nonceC = Protocol.ReadExactly(net, Protocol.NonceLength);
             byte[] mac = Protocol.ReadExactly(net, Protocol.MacLength);
             string code = _settings.Code;
-            if (!Protocol.SameBytes(mac, Protocol.Mac(code, "client", nonceS, nonceC)))
+            if (!Protocol.SameBytes(mac, Protocol.Mac(code, "client", _fingerprint, nonceS, nonceC)))
             {
                 Log.Write("Refused a connection with the wrong pairing code.");
                 Thread.Sleep(1000);
-                net.WriteByte(2);
+                Protocol.Answer(net, s => s.WriteByte(2));
+                return null;
+            }
+            Protocol.Answer(net, s =>
+            {
+                s.WriteByte(1);
+                byte[] proof = Protocol.Mac(code, "server", _fingerprint, nonceC, nonceS);
+                s.Write(proof, 0, proof.Length);
+                Protocol.WriteString(s, Environment.MachineName);
+            });
+            Guid id = Protocol.ReadId(net);
+            return _settings.Remember(id, Protocol.ReadString(net));
+        }
+
+        private void Answer(Stream net, Phone phone, TcpClient client)
+        {
+            while (true)
+            {
+                var request = (Request)Protocol.ReadExactly(net, 1)[0];
+                switch (request)
+                {
+                    case Request.Send: Receive(net, phone); break;
+                    case Request.List: List(net, phone); break;
+                    case Request.Get: Get(net, phone); break;
+                    case Request.Done:
+                        _outbox.Done(Protocol.ReadId(net), phone);
+                        Protocol.Ok(net);
+                        break;
+                    case Request.Wait:
+                        long revision = Protocol.ReadInt64(net);
+                        while (true)
+                        {
+                            bool? changed = _outbox.WaitForChange(phone.Id, revision, client, SignOfLife);
+                            if (changed == null) return;
+                            Protocol.Answer(net, s => s.WriteByte((byte)(changed.Value ? 1 : 0)));
+                            if (changed.Value) break;
+                        }
+                        break;
+                    default: throw new InvalidDataException("Unknown request " + (byte)request + ".");
+                }
+            }
+        }
+
+        // ---- PC to phone ----
+
+        private void List(Stream net, Phone phone)
+        {
+            long revision;
+            WaitingItem[] items = _outbox.ListFor(phone.Id, out revision);
+            Protocol.Answer(net, s =>
+            {
+                Protocol.WriteInt64(s, revision);
+                Protocol.WriteInt32(s, items.Length);
+                foreach (WaitingItem item in items)
+                {
+                    Protocol.WriteId(s, item.Id);
+                    s.WriteByte(item.Kind);
+                    Protocol.WriteString(s, item.Name);
+                    Protocol.WriteInt64(s, item.Size);
+                }
+            });
+        }
+
+        private void Get(Stream net, Phone phone)
+        {
+            WaitingItem item = _outbox.Find(Protocol.ReadId(net), phone.Id);
+            byte[] text = item == null ? null : item.Text;
+            if (item == null || (item.Kind == Protocol.KindText && text == null))
+            {
+                Protocol.Refuse(net, "That isn't on the PC's waiting list any more.");
                 return;
             }
-            using (var hello = new MemoryStream())
+            string problem = null;
+            using (Stream source = text != null ? new MemoryStream(text) : (Stream)Outbox.Open(item, out problem))
             {
-                hello.WriteByte(1);
-                byte[] proof = Protocol.Mac(code, "server", nonceC, nonceS);
-                hello.Write(proof, 0, proof.Length);
-                Protocol.WriteString(hello, Environment.MachineName);
-                net.Write(hello.ToArray(), 0, (int)hello.Length);
+                if (source == null)
+                {
+                    _outbox.SetProblem(item, problem);
+                    Protocol.Refuse(net, problem);
+                    return;
+                }
+                Protocol.Ok(net);
+
+                // The length goes in front of the bytes in the same buffer, so each chunk is one write.
+                var buf = new byte[4 + (1 << 16)];
+                long sent = 0;
+                while (true)
+                {
+                    int n;
+                    try { n = source.Read(buf, 4, buf.Length - 4); }
+                    catch (IOException e) { problem = "The PC couldn't read \"" + item.Name + "\": " + e.Message; break; }
+                    if (n == 0) break;
+                    BitConverter.GetBytes(IPAddress.HostToNetworkOrder(n)).CopyTo(buf, 0);
+                    net.Write(buf, 0, 4 + n);
+                    sent += n;
+                }
+                if (problem == null && sent != item.Size) problem = "\"" + item.Name + "\" changed while it was being sent.";
+                Protocol.Answer(net, s => Protocol.WriteInt32(s, 0));
+                if (problem == null) Protocol.Ok(net);
+                else
+                {
+                    _outbox.SetProblem(item, problem);
+                    Protocol.Refuse(net, problem);
+                }
             }
+        }
 
-            client.ReceiveTimeout = 60000;
+        // ---- Phone to PC ----
+
+        private void Receive(Stream net, Phone phone)
+        {
             int count = Protocol.ReadInt32(net);
-            if (count < 0 || count > Protocol.MaxItems) throw new InvalidDataException("Bad item count.");
-            if (count == 0) { net.WriteByte((byte)Outcome.SavedOnly); return; }
-
-            // --- Receive ---
-            var got = new Received { Expected = count };
+            if (count < 1 || count > Protocol.MaxItems) throw new InvalidDataException("Bad item count.");
+            var got = new Received { Expected = count, From = phone.Name };
             try
             {
                 for (int i = 0; i < count; i++) ReceiveItem(net, got);
@@ -132,7 +292,7 @@ namespace PasteBounce
                 throw;
             }
             Outcome outcome = got.Any ? _deliver(got) : Outcome.SavedOnly;
-            net.WriteByte((byte)outcome);
+            Protocol.Answer(net, s => s.WriteByte((byte)outcome));
         }
 
         private void ReceiveItem(Stream net, Received got)
@@ -142,7 +302,7 @@ namespace PasteBounce
             Protocol.ReadInt64(net); // Declared size, only a hint. The chunks decide.
 
             string error = null;
-            if (kind == 1)
+            if (kind == Protocol.KindText)
             {
                 using (var ms = new MemoryStream())
                 {
@@ -185,12 +345,11 @@ namespace PasteBounce
                 }
             }
 
-            if (error == null) net.WriteByte(1);
+            if (error == null) Protocol.Ok(net);
             else
             {
                 Log.Write(error);
-                net.WriteByte(0);
-                Protocol.WriteString(net, error);
+                Protocol.Refuse(net, error);
             }
         }
 

@@ -1,80 +1,189 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Windows.Forms;
 
 namespace PasteBounce
 {
+    internal sealed class Phone
+    {
+        public Guid Id;
+        public string Name;
+        public override string ToString() { return Name; }
+    }
+
     /// <summary>Small key=value settings file in %APPDATA%\PasteBounce.</summary>
     internal sealed class Settings
     {
+        public const string TestVariable = "PASTEBOUNCE_CONFIG";
         public const int DefaultPort = 45820;
+        private const int MaxPhones = 50;
 
         // No 0/O, 1/I/L, so the code is easy to type on a phone.
         private const string CodeAlphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 
+        private readonly object _lock = new object();
+        private readonly List<Phone> _phones = new List<Phone>();
         private readonly string _file;
 
+        public readonly string Dir;
         public int Port = DefaultPort;
         public string Code = "";
         public string Folder = "";
         public bool AutoCopy = true;
-        public string FirewallPath = "";
+        /// <summary>Id of the only network connection to use. Empty means automatic.</summary>
+        public string Network = "";
+        /// <summary>For "Send clipboard to phone". Off until the user picks one.</summary>
+        public Keys ShortcutKeys = Keys.None;
+        /// <summary>The exe and port that the firewall rule was made for.</summary>
+        public string Firewall = "";
+        public string KeyName = "";
         public bool FirstRun;
+        /// <summary>Raised on a network thread when a phone connects for the first time.</summary>
+        public event Action<Phone> PhoneAdded;
 
-        private Settings(string file) { _file = file; }
+        /// <summary>Set for test runs, which use their own folder and leave Windows alone.</summary>
+        public static string TestDir { get { return Environment.GetEnvironmentVariable(TestVariable) ?? ""; } }
+        public static bool IsTest { get { return TestDir != ""; } }
+        public static string DefaultDir
+        {
+            get { return IsTest ? TestDir : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), App.Name); }
+        }
+
+        private Settings(string dir)
+        {
+            Dir = dir;
+            _file = Path.Combine(dir, "settings.ini");
+        }
 
         public static Settings Load()
         {
-            string dir = Environment.GetEnvironmentVariable("PASTEBOUNCE_CONFIG");
-            if (string.IsNullOrEmpty(dir))
-                dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PasteBounce");
-            Directory.CreateDirectory(dir);
-            Log.File = Path.Combine(dir, "log.txt");
+            var s = new Settings(DefaultDir);
+            Directory.CreateDirectory(s.Dir);
+            Log.File = Path.Combine(s.Dir, "log.txt");
 
-            var s = new Settings(Path.Combine(dir, "settings.ini"));
-            var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (File.Exists(s._file))
             {
                 foreach (string line in File.ReadAllLines(s._file, Encoding.UTF8))
                 {
                     int eq = line.IndexOf('=');
-                    if (eq > 0) values[line.Substring(0, eq).Trim()] = line.Substring(eq + 1).Trim();
+                    if (eq > 0) s.Read(line.Substring(0, eq).Trim().ToLowerInvariant(), line.Substring(eq + 1).Trim());
                 }
             }
             else s.FirstRun = true;
 
-            string v;
-            int port;
-            if (values.TryGetValue("port", out v) && int.TryParse(v, out port) && port > 0 && port < 65536) s.Port = port;
-            if (values.TryGetValue("code", out v)) s.Code = v;
-            if (values.TryGetValue("folder", out v)) s.Folder = v;
-            if (values.TryGetValue("autocopy", out v)) s.AutoCopy = v != "0";
-            if (values.TryGetValue("firewall", out v)) s.FirewallPath = v;
-
             if (Protocol.NormalizeCode(s.Code).Length < 16) s.Code = NewCode();
-            if (s.Folder == "") s.Folder = Path.Combine(DownloadsFolder(), "PasteBounce");
+            if (s.Folder == "") s.Folder = Path.Combine(DownloadsFolder(), App.Name);
             s.Save();
             return s;
         }
 
-        public void Save()
+        private void Read(string key, string value)
         {
-            string text =
-                "port=" + Port + "\r\n" +
-                "code=" + Code + "\r\n" +
-                "folder=" + Folder + "\r\n" +
-                "autocopy=" + (AutoCopy ? "1" : "0") + "\r\n" +
-                "firewall=" + FirewallPath + "\r\n";
-            string tmp = _file + ".tmp";
-            File.WriteAllText(tmp, text, new UTF8Encoding(false));
-            if (File.Exists(_file)) File.Delete(_file);
-            File.Move(tmp, _file);
+            int port;
+            Guid id;
+            Keys keys;
+            switch (key)
+            {
+                case "port": if (int.TryParse(value, out port) && IsPort(port)) Port = port; break;
+                case "code": Code = value; break;
+                case "folder": Folder = value; break;
+                case "autocopy": AutoCopy = value != "0"; break;
+                case "network": Network = value; break;
+                case "shortcut": if (Enum.TryParse(value, out keys)) ShortcutKeys = keys; break;
+                case "firewall": Firewall = value; break;
+                case "key": KeyName = value; break;
+                case "phone":
+                    int cut = value.IndexOf('|');
+                    if (cut > 0 && Guid.TryParse(value.Substring(0, cut), out id)) _phones.Add(new Phone { Id = id, Name = value.Substring(cut + 1) });
+                    break;
+            }
         }
 
-        public static string NewCode()
+        public void Save()
+        {
+            lock (_lock)
+            {
+                var sb = new StringBuilder();
+                Action<string, string> line = (k, v) => sb.Append(k).Append('=').Append(v).Append("\r\n");
+                line("port", Port.ToString());
+                line("code", Code);
+                line("folder", Folder);
+                line("autocopy", AutoCopy ? "1" : "0");
+                line("network", Network);
+                line("shortcut", ShortcutKeys.ToString());
+                line("firewall", Firewall);
+                line("key", KeyName);
+                foreach (Phone p in _phones) line("phone", p.Id.ToString("N") + "|" + p.Name);
+                WriteSafely(_file, sb.ToString());
+            }
+        }
+
+        /// <summary>Never leaves a half-written file behind.</summary>
+        public static void WriteSafely(string file, string text)
+        {
+            string tmp = file + ".tmp";
+            File.WriteAllText(tmp, text, new UTF8Encoding(false));
+            if (File.Exists(file)) File.Replace(tmp, file, null);
+            else File.Move(tmp, file);
+        }
+
+        public static bool IsPort(int port) { return port > 0 && port < 65536; }
+
+        // ---- Phones ----
+
+        public Phone[] Phones() { lock (_lock) return _phones.ToArray(); }
+
+        /// <summary>Called when a phone has proven that it knows the pairing code.</summary>
+        public Phone Remember(Guid id, string name)
+        {
+            name = new string(name.Where(c => !char.IsControl(c)).Take(60).ToArray()).Trim();
+            if (name == "") name = "Phone";
+            Phone phone;
+            bool added;
+            lock (_lock)
+            {
+                phone = _phones.FirstOrDefault(p => p.Id == id);
+                if (phone != null && phone.Name == name) return phone;
+                added = phone == null;
+                if (added)
+                {
+                    if (_phones.Count >= MaxPhones) _phones.RemoveAt(0);
+                    _phones.Add(phone = new Phone { Id = id });
+                }
+                phone.Name = name;
+                Save();
+            }
+            if (added && PhoneAdded != null) PhoneAdded(phone);
+            return phone;
+        }
+
+        /// <summary>Only tidies up the list. The phone comes back if it connects again with the right code.</summary>
+        public void Forget(Guid id)
+        {
+            lock (_lock)
+            {
+                _phones.RemoveAll(p => p.Id == id);
+                Save();
+            }
+        }
+
+        /// <summary>Every phone has to be set up again after this.</summary>
+        public void ChangeCode()
+        {
+            lock (_lock)
+            {
+                Code = NewCode();
+                _phones.Clear();
+                Save();
+            }
+        }
+
+        private static string NewCode()
         {
             var sb = new StringBuilder();
             var one = new byte[1];
