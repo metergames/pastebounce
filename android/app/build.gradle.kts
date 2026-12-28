@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
 
 val keystoreProperties = Properties().apply {
@@ -17,7 +16,7 @@ fun signing(name: String): String? =
 
 android {
     namespace = "com.metergames.pastebounce"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.metergames.pastebounce"
@@ -45,5 +44,4 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
 }
