@@ -154,7 +154,7 @@ namespace PasteBounce
         public const string LatestWord = "latest";
         public const string ReadyWord = "ready";
 
-        /// <summary>Three lines: version, SHA-256 of the program, signature. Written by .github/workflows/release.yml.</summary>
+        /// <summary>Three lines: version, SHA-256 of the program, signature. Written by .github/sign-update.sh.</summary>
         private const string ListName = "update.txt";
         private const string ProgramName = "pastebounce-windows.exe";
         private const int MostBytes = 20 << 20;

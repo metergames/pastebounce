@@ -30,6 +30,8 @@ The PC app looks for a new version once a day, or as often as you choose. It set
 3. If the version is newer, it downloads the program and compares the SHA-256.
 4. When the window is closed, nothing is being transferred and no text is waiting, it starts the new version. That one closes the old one, takes its place and carries on.
 
+Every release has to pass a real update first: an older version is installed on a clean Windows machine and has to replace itself, and a paired phone has to get in again without a new code ([`try-update.mjs`](.github/try-update.mjs)).
+
 An older version is never installed, not even with a valid signature. The phone app never looks for updates by itself: Google Play does that, or you do.
 
 ## Security

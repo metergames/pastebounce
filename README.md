@@ -9,7 +9,7 @@ You need both. They're free, and tiny.
 
 | [PasteBounce for Windows](https://github.com/metergames/pastebounce/releases/latest/download/pastebounce-windows.exe) | [PasteBounce for Android](https://github.com/metergames/pastebounce/releases/latest/download/pastebounce-android.apk) |
 |---|---|
-| 0.1 MB, for Windows 11 and up-to-date Windows 10 | 0.1 MB, for Android 10 and newer |
+| 0.2 MB, for Windows 11 and up-to-date Windows 10 | 0.1 MB, for Android 10 and newer |
 
 **Windows will warn you the first time.** The program isn't signed, because a certificate costs money every year, so Windows says it doesn't know it. Click **More info**, then **Run anyway**. If you'd rather not take my word for it, compare your download with `SHA256SUMS.txt` in the [release](https://github.com/metergames/pastebounce/releases/latest), or [build it yourself](CONTRIBUTING.md).
 

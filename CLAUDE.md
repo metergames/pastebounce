@@ -45,4 +45,4 @@ The name is written **PasteBounce** wherever people see it, and `pastebounce` in
 
 ## Release
 
-Add a section to `CHANGELOG.md`, then push a tag like `v1.2.3`. The workflow builds and signs both apps and prepares a draft. Both versions come from the tag. Ryan publishes it. The file names never change, because the website links to them and the PC app updates from them.
+Add a section to `CHANGELOG.md`, then push a tag like `v1.2.3`. The workflow builds and signs both apps, lets an older PC app update itself to the new one (`.github/try-update.mjs`), and prepares a draft. Both versions come from the tag. Ryan publishes it. The file names never change, because the website links to them and the PC app updates from them.
