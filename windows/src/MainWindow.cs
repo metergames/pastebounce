@@ -55,7 +55,7 @@ namespace PasteBounce
             Font = new Font("Segoe UI", 9.75f);
             BackColor = Color.White;
             ForeColor = Color.FromArgb(0x1C, 0x1F, 0x26);
-            ClientSize = new Size(580, 500);
+            ClientSize = new Size(580, 580);
             MinimumSize = new Size(520, 480);
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;

@@ -21,6 +21,8 @@ The name is written **PasteBounce** wherever people see it, and `pastebounce` in
 - Idle CPU use on the PC must stay at practically zero: block on the socket, never poll.
 - The phone always connects to the PC, never the reverse. The phone can only collect items from the waiting list, never ask for a path.
 - Only a tap by the user may turn on the VPN.
+- The PC app only installs updates signed with the release key (`windows/src/Updates.cs`, `.github/sign-update.sh`). Never add a way around that. If the key ever changes, old copies can't update any more.
+- The phone app never updates itself or looks for updates: Google Play forbids it.
 - Received files are never opened or run automatically. File names from the network always go through `CleanName`.
 - One image goes on the clipboard only as an image, not also as a file, because some apps would paste it twice.
 - Never commit a keystore, password or pairing code. Never print them either.
@@ -43,4 +45,4 @@ The name is written **PasteBounce** wherever people see it, and `pastebounce` in
 
 ## Release
 
-Add a section to `CHANGELOG.md`, then push a tag like `v1.2.3`. The workflow builds and signs both apps and prepares a draft. Both versions come from the tag. Ryan publishes it. The file names never change, because the website links to them.
+Add a section to `CHANGELOG.md`, then push a tag like `v1.2.3`. The workflow builds and signs both apps and prepares a draft. Both versions come from the tag. Ryan publishes it. The file names never change, because the website links to them and the PC app updates from them.

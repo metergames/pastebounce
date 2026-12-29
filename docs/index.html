@@ -67,7 +67,7 @@
   <section id="setup">
     <h2>Set it up in three steps</h2>
     <ol>
-      <li><b>PC:</b> open the file you downloaded. When PasteBounce asks about the firewall, click <b>Allow</b>, then <b>Yes</b>.</li>
+      <li><b>PC:</b> open the file you downloaded. Choose a port and a connection, or keep what's there, and click <b>Continue</b>. When Windows asks for permission, click <b>Yes</b>.</li>
       <li><b>Phone:</b> install the app. Android asks you once to allow installing apps from your browser.</li>
       <li><b>Connect them:</b> on the phone, type in the address and code that the PC shows under <b>Phone setup</b>. Both have to be on the same network.</li>
     </ol>
@@ -86,7 +86,7 @@
     <h2>Away from home</h2>
     <p>PasteBounce works wherever your phone can reach your PC. Away from home, that takes a VPN to your home network. Many routers have one built in.</p>
     <p>If you use OpenVPN, PasteBounce can turn it on for a transfer and off again afterwards. Install <a href="https://play.google.com/store/apps/details?id=de.blinkt.openvpn">OpenVPN for Android</a>, add your profile there, and turn on <b>Turn on the VPN when needed</b> in PasteBounce. Turn other VPNs on yourself, then share as usual.</p>
-    <p>If your VPN has its own firewall, let the phone reach your PC on TCP port 45820. That covers both directions. Don't open the port to the internet on your router.</p>
+    <p>If your VPN has its own firewall, let the phone reach your PC on the TCP port you chose (45820, unless you changed it). That covers both directions. Don't open the port to the internet on your router.</p>
   </section>
 
   <section id="questions">
@@ -97,7 +97,8 @@
     <details><summary>Does it work over mobile data?</summary><p>Yes, with a VPN to your home network. See <a href="#away">Away from home</a>.</p></details>
     <details><summary>Does it work with a VPN on my PC?</summary><p>PasteBounce listens on every connection of your PC, so a VPN such as Proton VPN can stay on. If your phone can't get through then, allow local network connections in that VPN's settings.</p></details>
     <details><summary>Does it work with an iPhone or a Mac?</summary><p>No, only Android and Windows. <a href="https://localsend.org">LocalSend</a> is free and runs on almost everything.</p></details>
-    <details><summary>My phone can't reach my PC. What now?</summary><p>Check that both are on the same network, not a guest Wi-Fi, and that the address is still the one under <b>Phone setup</b>. Routers sometimes give a PC a new address. Then check that you allowed PasteBounce through the firewall. Other security programs can have a firewall of their own.</p></details>
+    <details><summary>My phone can't reach my PC. What now?</summary><p>Check that both are on the same network, not a guest Wi-Fi, and that the address is still the one under <b>Phone setup</b>. Routers sometimes give a PC a new address. Then check that you clicked <b>Yes</b> when Windows asked about the firewall. Other security programs can have a firewall of their own.</p></details>
+    <details><summary>How do I get updates?</summary><p>The PC app looks for a new version once a day and installs it when you're not using it. Under <b>Settings</b> you can check right away, change how often it looks, or turn that off. On your phone, Google Play updates the app if you got it there. Otherwise, tap the version at the bottom of the app.</p></details>
     <details><summary>What does it cost?</summary><p>Nothing. There are no ads, purchases or tracking, and anyone can read the source code.</p></details>
   </section>
 </main>

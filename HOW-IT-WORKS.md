@@ -17,9 +17,20 @@ Two small apps that talk to each other directly. There is no server in between.
 
 ## What happens when you send something to the phone
 
-The PC only puts it on a list. The phone collects it when you open the app, tap **Get from PC**, send something, or straight away if **Receive automatically** is on. In that last case the phone keeps one quiet connection open, and the PC answers as soon as the list changes. Neither side checks on a timer.
+The PC only puts it on a list. The phone collects it when you open the app (it shows what arrived at the top), tap **Get from PC**, send something, or straight away if **Receive automatically** is on. In that last case the phone keeps one quiet connection open, and the PC answers as soon as the list changes. Neither side checks on a timer.
 
 An item leaves the list only after the phone has said that it's saved. Every item has a random ID, so a dropped connection neither loses it nor delivers it twice.
+
+## Updates
+
+The PC app looks for a new version once a day, or as often as you choose. It sets one alarm for the next look and does nothing until then. The look itself happens in a second process that ends within a moment, so it leaves nothing behind in memory.
+
+1. It downloads `update.txt` from the latest release on GitHub: the version, the SHA-256 of the program, and a signature over both.
+2. The signature has to be made with the key that also signs the phone app. The public half is part of the program ([`Updates.cs`](windows/src/Updates.cs)). Someone who could replace the files in a release still couldn't make PCs install them.
+3. If the version is newer, it downloads the program and compares the SHA-256.
+4. When the window is closed, nothing is being transferred and no text is waiting, it starts the new version. That one closes the old one, takes its place and carries on.
+
+An older version is never installed, not even with a valid signature. The phone app never looks for updates by itself: Google Play does that, or you do.
 
 ## Security
 
@@ -32,7 +43,7 @@ An item leaves the list only after the phone has said that it's saved. Every ite
 - **The phone can't browse your PC.** It can only ask for items on the list, by their random ID. No request contains a path.
 - **File names from the network** are cleaned on both sides, so they can't choose a folder or hide what kind of file it is. Received files are never opened by themselves.
 - **Clipboard text** waiting for the phone stays in memory and is never written to a file or the log.
-- **The firewall rule** lets in this one program, on this one port, from home and VPN addresses only.
+- **The firewall rule** lets in this one program, on the port you chose, from home and VPN addresses only. Nothing listens until you have chosen.
 
 **What it doesn't protect against:** someone who already controls your unlocked PC or phone, or who has seen your pairing code. In that case, click **New code** on the PC. Every phone then has to be paired again.
 
@@ -56,7 +67,8 @@ It is described at the top of [`Protocol.cs`](windows/src/Protocol.cs). [`PcClie
 | `Server`, `Protocol`, `Identity` | Connections, wire format, certificate |
 | `Outbox` | The waiting list |
 | `MainWindow` | The window with its three pages |
-| `Install` | Installing, updating, starting with Windows, firewall, removing |
+| `Install` | Installing, starting with Windows, firewall, removing |
+| `Updates` | Looking for a new version and checking its signature |
 
 ## Automatic VPN
 

@@ -15,7 +15,7 @@ You need both. They're free, and tiny.
 
 ## Set it up
 
-1. **PC:** open `pastebounce-windows.exe`. When it asks about the firewall, click **Allow**, then **Yes**. It then waits next to the clock.
+1. **PC:** open `pastebounce-windows.exe`. Choose a port and a connection, or keep what's there, and click **Continue**. Windows asks for permission once: click **Yes**. PasteBounce then waits next to the clock.
 2. **Phone:** install the APK. Android asks you once to allow installing apps from your browser.
 3. **Connect them:** on the phone, type in the address and code that the PC shows under **Phone setup**. Your phone has to be on the same network as your PC.
 
@@ -37,7 +37,7 @@ PasteBounce works wherever your phone can reach your PC. Away from home, that ta
 
 **With another VPN**, such as WireGuard or Tailscale, turn it on yourself and share as usual.
 
-- If your VPN has its own firewall, let the phone reach your PC on **TCP port 45820**. That covers both directions.
+- If your VPN has its own firewall, let the phone reach your PC on the **TCP port** you chose (45820, unless you changed it). That covers both directions.
 - **Don't open the port to the internet** on your router. The VPN is what lets you in.
 - Your PC has to be on and awake.
 - Give your PC a fixed address in your router (often called *DHCP reservation*), so the phone keeps finding it.
@@ -49,16 +49,20 @@ PasteBounce works wherever your phone can reach your PC. Away from home, that ta
 | Setting | What it does |
 |---|---|
 | Save files in | Where files from your phone go |
-| Network | **Automatic** listens on every connection. Pick one to accept phones only through that one. |
+| Connection | **Automatic** listens on every connection. Pick one to accept phones only through that one. |
 | Send clipboard with | A keyboard shortcut that sends whatever you copied to your phone |
 | Copy what arrives | Turn it off to only save files and leave your clipboard alone |
 | Start with Windows | On from the start |
+| Updates | See your version, click **Check now**, and choose how often PasteBounce looks for a new one: every 6 or 12 hours, every day, every week, or never by itself. New versions install themselves when you're not using PasteBounce, or only when you say so. |
+
+**On your phone,** Google Play updates the app if you got it there. Otherwise, tap the version at the bottom of the app to see the newest one.
 
 To uninstall it, use **Installed apps** in Windows, or **Remove from this PC** in the settings.
 
 ## Private and secure
 
 - Your files go straight from one device to the other. There's no server, no account, no ads and no tracking.
+- The PC app asks GitHub once a day if there's a new version, and only installs one that carries this project's signature. You can turn that off. The phone app only ever talks to your PC.
 - Every transfer is encrypted, and only phones that know your pairing code get in.
 - Your phone can only collect what you put on the list. It can't look around on your PC.
 - Nothing that arrives is ever opened by itself.
@@ -84,7 +88,7 @@ PasteBounce does one thing: share, then Ctrl+V, between Android and Windows. The
 
 ## If it doesn't work
 
-- **The phone can't reach the PC:** check that both are on the same network, not a guest Wi-Fi, and that the address is still the one under **Phone setup**. Then check that you allowed PasteBounce through the firewall. Other security programs can have a firewall of their own.
+- **The phone can't reach the PC:** check that both are on the same network, not a guest Wi-Fi, and that the address is still the one under **Phone setup**. Then check that you clicked **Yes** when Windows asked about the firewall. Other security programs can have a firewall of their own.
 - **It worked yesterday:** your router probably gave the PC a new address. A fixed address prevents that.
 - **Receive automatically stops after a while:** some phones close apps to save power. Set PasteBounce's battery use to **Unrestricted** in Android's settings.
 

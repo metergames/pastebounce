@@ -8,4 +8,6 @@ First public version.
 - Send files, pictures and text from your PC to your phone: with Send to in Explorer, by dropping them on the window, or with a keyboard shortcut.
 - Collect with one tap, from Quick Settings, or automatically.
 - Every transfer is encrypted and tied to your pairing code.
+- You choose the port and the connection your phone uses.
+- The PC app keeps itself up to date, and only installs versions signed by this project. How often it looks is up to you.
 - Away from home, the phone can turn on OpenVPN for a transfer and turn it off again.
