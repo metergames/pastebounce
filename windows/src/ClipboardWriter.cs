@@ -64,8 +64,8 @@ namespace PasteBounce
         }
 
         /// <summary>
-        /// The plain format that every Windows program can paste (CF_DIB). Windows keeps its own copy of it. A Bitmap
-        /// object would stay in this app's memory for as long as the picture is on the clipboard.
+        /// The plain format that every Windows program can paste (CF_DIB), drawn only once. Handing Windows a Bitmap
+        /// object instead takes two to three times as long, because it is then converted on the way.
         /// </summary>
         private static byte[] Pixels(Image picture)
         {

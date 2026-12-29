@@ -4,6 +4,7 @@ using System.IO;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -58,10 +59,24 @@ namespace PasteBounce
         {
             var next = new TcpListener(IPAddress.Any, port);
             next.Server.ExclusiveAddressUse = true;
+            KeepToOurselves(next.Server);
             next.Start(64); // Connections in a burst that wait their turn. Too few, and Windows turns the rest away.
             Stop();
             _listener = next;
             new Thread(() => AcceptLoop(next)) { IsBackground = true, Name = "accept" }.Start();
+        }
+
+        [DllImport("kernel32.dll")]
+        private static extern bool SetHandleInformation(IntPtr handle, uint mask, uint flags);
+
+        /// <summary>
+        /// Without this, every program that this one starts also gets its open connections. After an update, the new
+        /// version would then find the port taken, by itself.
+        /// </summary>
+        private static void KeepToOurselves(Socket socket)
+        {
+            const uint inherit = 1;
+            SetHandleInformation(socket.Handle, inherit, 0);
         }
 
         public void Stop()
@@ -86,6 +101,7 @@ namespace PasteBounce
                     continue;
                 }
 
+                KeepToOurselves(client.Client);
                 if (!IsPrivate(((IPEndPoint)client.Client.RemoteEndPoint).Address)
                     || !Network.Accepts(_settings.Network, ((IPEndPoint)client.Client.LocalEndPoint).Address)
                     || _strangers >= MaxStrangers || _phones >= MaxPhones)

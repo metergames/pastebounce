@@ -133,7 +133,7 @@ namespace PasteBounce
         /// <summary>The new version does the rest: it closes this one, takes its place and starts. See Install.HandOver.</summary>
         public void Install(string command = "")
         {
-            try { using (Process.Start(new ProcessStartInfo(PasteBounce.Install.DownloadedUpdate, command) { UseShellExecute = false })) { } }
+            try { using (Process.Start(PasteBounce.Install.DownloadedUpdate, command)) { } }
             catch (Exception e)
             {
                 Log.Write("Update: " + e.Message);

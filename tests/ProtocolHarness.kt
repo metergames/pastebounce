@@ -345,8 +345,13 @@ private fun run(pc: PcApp, work: File) {
     val busy = pc.memory()
     Thread.sleep(7000)
     val after = pc.memory()
-    println("     memory in MB: $before before, $busy right after, $after a few seconds later")
-    check("its memory is free again", true) { after < before + 15 }
+    Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection("something else"), null)
+    Thread.sleep(2000)
+    val replaced = pc.memory()
+    println("     memory in MB: $before before, $busy right after, $after a few seconds later, $replaced after copying something else")
+    // Windows leaves a copied picture in the program that copied it: 3 bytes per pixel, and the PNG file.
+    check("only the picture itself is kept", true) { after < before + 36 + photo.size / 1_000_000 + 15 }
+    check("until something else is copied", true) { replaced < before + 15 }
 
     println("\nPC to phone")
     check("nothing is waiting", 0) { connect().use { it.list().items.size } }

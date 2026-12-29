@@ -54,7 +54,7 @@ namespace PasteBounce
                     if (isNew) SetStartsWithWindows(true); // Shown in Settings, so it can be turned off right away.
                 }
                 else if (!older && !IsRegistered) Register();
-                Process.Start(new ProcessStartInfo(InstalledExe, Quote(args)) { UseShellExecute = false });
+                Process.Start(InstalledExe, Quote(args));
                 return true;
             }
             catch (Exception e)
