@@ -24,6 +24,8 @@ namespace PasteBounce
         private readonly ToolStripMenuItem _autoCopy;
         private MainWindow _window;
         private Received _last;
+        /// <summary>Sent while the question about which phone is still open.</summary>
+        private readonly List<WaitingItem> _undecided = new List<WaitingItem>();
         private Action _balloonClicked;
 
         public readonly Settings Settings = Settings.Load();
@@ -172,17 +174,25 @@ namespace PasteBounce
             }
             // With one phone there is nothing to choose, and "any" still works after its app has been reinstalled.
             else if (phones.Length < 2) Add(items, Guid.Empty);
-            else Later(() =>
+            else
             {
-                using (var picker = new PhonePicker(this, phones))
-                {
-                    if (picker.ShowDialog() == DialogResult.OK) Add(items, picker.Chosen.Id);
-                    else items.ForEach(Outbox.Discard);
-                }
-            });
+                _undecided.AddRange(items);
+                if (_undecided.Count == items.Count) Later(() => AskWhichPhone(phones)); // Otherwise the question is already on screen.
+            }
 
             if (problem != null) Tell("Not everything was sent", problem, ShowWindow);
             return problem ?? "";
+        }
+
+        private void AskWhichPhone(Phone[] phones)
+        {
+            Phone chosen = null;
+            using (var picker = new PhonePicker(this, phones))
+                if (picker.ShowDialog() == DialogResult.OK) chosen = picker.Chosen;
+            List<WaitingItem> items = _undecided.ToList();
+            _undecided.Clear();
+            if (chosen != null) Add(items, chosen.Id);
+            else items.ForEach(Outbox.Discard);
         }
 
         private void Add(List<WaitingItem> items, Guid phone)

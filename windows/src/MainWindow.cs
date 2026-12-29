@@ -24,7 +24,7 @@ namespace PasteBounce
         private readonly Label _bannerText;
         private readonly Button _bannerButton;
 
-        private ListView _list;
+        private WaitingList _list;
         private Button _remove;
         private Label _hint;
         private TextBox _address;
@@ -40,6 +40,8 @@ namespace PasteBounce
         {
             _app = app;
             _settings = app.Settings;
+            // Everything is written for 96 dpi and scaled in one go by the layout at the end.
+            SuspendLayout();
             AutoScaleDimensions = new SizeF(96f, 96f);
             AutoScaleMode = AutoScaleMode.Dpi;
             Text = App.Name;
@@ -81,6 +83,9 @@ namespace PasteBounce
 
             // Until a phone has connected, the only useful page is the one that explains how to set it up.
             (_settings.Phones().Length == 0 ? setup : send).Checked = true;
+
+            ResumeLayout(false);
+            PerformLayout();
 
             RefreshAll();
             NetworkChange.NetworkAddressChanged += OnNetworkChanged;
@@ -163,7 +168,7 @@ namespace PasteBounce
             _address.Font = new Font("Consolas", 12f);
             Row(grid, "PC address", _address, null);
 
-            _port = new TextBox { Width = 80, Anchor = AnchorStyles.Left, MaxLength = 5, AccessibleName = "Port" };
+            _port = new TextBox { MinimumSize = new Size(80, 0), Anchor = AnchorStyles.Left, MaxLength = 5, AccessibleName = "Port" };
             _port.KeyPress += (s, e) => { if (!char.IsDigit(e.KeyChar) && !char.IsControl(e.KeyChar)) e.Handled = true; };
             _port.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; ChangePort(); } };
             Row(grid, "Port (TCP)", _port, MakeButton("Change", delegate { ChangePort(); }));
@@ -297,6 +302,7 @@ namespace PasteBounce
                     Selected = selected.Contains(item.Id)
                 });
             }
+            _list.FitColumns();
             _list.EndUpdate();
             _remove.Enabled = _list.SelectedItems.Count > 0;
         }
@@ -415,7 +421,11 @@ namespace PasteBounce
             int row = grid.RowCount++;
             grid.Controls.Add(new Label { Text = name, AutoSize = true, ForeColor = Muted, Anchor = AnchorStyles.Left, Margin = new Padding(3, 9, 16, 9) }, 0, row);
             grid.Controls.Add(value, 1, row);
-            if (action != null) grid.Controls.Add(action, 2, row);
+            if (action != null)
+            {
+                action.Anchor = AnchorStyles.Left | AnchorStyles.Right; // All buttons as wide as the widest one.
+                grid.Controls.Add(action, 2, row);
+            }
             else grid.SetColumnSpan(value, 2);
         }
 
@@ -507,8 +517,13 @@ namespace PasteBounce
             protected override void OnResize(EventArgs e)
             {
                 base.OnResize(e);
+                FitColumns();
+            }
+
+            public void FitColumns()
+            {
                 if (Columns.Count < 3) return;
-                int size = 80 * DeviceDpi / 96;
+                int size = TextRenderer.MeasureText("1023.9 MB", Font).Width + 10;
                 int rest = ClientSize.Width - size;
                 Columns[1].Width = size;
                 Columns[0].Width = rest * 48 / 100;
@@ -524,6 +539,7 @@ namespace PasteBounce
 
         public PhonePicker(TrayApp app, IEnumerable<Phone> phones)
         {
+            SuspendLayout();
             AutoScaleDimensions = new SizeF(96f, 96f);
             AutoScaleMode = AutoScaleMode.Dpi;
             Text = "Send to which phone?";
@@ -538,7 +554,7 @@ namespace PasteBounce
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
             Padding = new Padding(14);
 
-            var stack = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown, WrapContents = false };
+            var stack = new FlowLayoutPanel { Location = new Point(14, 14), AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown, WrapContents = false };
             foreach (Phone phone in phones)
             {
                 Phone mine = phone;
@@ -547,6 +563,8 @@ namespace PasteBounce
                 stack.Controls.Add(button);
             }
             Controls.Add(stack);
+            ResumeLayout(false);
+            PerformLayout();
             KeyPreview = true;
             KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) DialogResult = DialogResult.Cancel; };
             Shown += delegate { Activate(); };
