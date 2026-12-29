@@ -239,9 +239,14 @@ namespace PasteBounce
                     if (f.Length != 7) continue;
                     _items.Add(new WaitingItem
                     {
-                        Id = Guid.ParseExact(f[0], "N"), Phone = Guid.ParseExact(f[1], "N"), Kind = Protocol.KindFile,
-                        Size = long.Parse(f[2], CultureInfo.InvariantCulture), ModifiedUtc = new DateTime(long.Parse(f[3], CultureInfo.InvariantCulture), DateTimeKind.Utc),
-                        OurCopy = f[4] == "1", Name = f[5], Path = f[6]
+                        Id = Guid.ParseExact(f[0], "N"),
+                        Phone = Guid.ParseExact(f[1], "N"),
+                        Kind = Protocol.KindFile,
+                        Size = long.Parse(f[2], CultureInfo.InvariantCulture),
+                        ModifiedUtc = new DateTime(long.Parse(f[3], CultureInfo.InvariantCulture), DateTimeKind.Utc),
+                        OurCopy = f[4] == "1",
+                        Name = f[5],
+                        Path = f[6]
                     });
                 }
             }

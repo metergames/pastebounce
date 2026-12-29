@@ -14,6 +14,9 @@ fun signing(name: String): String? =
     keystoreProperties.getProperty(name)
         ?: System.getenv("SIGNING_" + name.replace(Regex("([A-Z])"), "_$1").uppercase())?.takeIf { it.isNotEmpty() }
 
+/** The release workflow passes the version from the tag: -PappVersion=1.2.3 */
+val appVersion = providers.gradleProperty("appVersion").getOrElse("0.0.1")
+
 android {
     namespace = "com.metergames.pastebounce"
     compileSdk = 37
@@ -22,8 +25,8 @@ android {
         applicationId = "com.metergames.pastebounce"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionName = appVersion
+        versionCode = appVersion.split(".").map { it.toInt() }.let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }
     }
     buildFeatures { aidl = true }
 
@@ -38,7 +41,13 @@ android {
         }
     }
     buildTypes {
-        getByName("release") { signingConfig = signingConfigs.findByName("release") }
+        getByName("release") {
+            signingConfig = signingConfigs.findByName("release")
+            // Leaves out the parts of Kotlin that aren't used.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
     }
     lint {
         warningsAsErrors = true
@@ -50,4 +59,9 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    // Only for tests. The app itself uses nothing but Android and Kotlin.
+    testImplementation("junit:junit:4.13.2")
 }

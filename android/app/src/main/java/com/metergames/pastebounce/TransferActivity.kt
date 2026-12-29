@@ -145,7 +145,7 @@ open class TransferActivity : Activity() {
                     intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
                 }
             else -> listOfNotNull(
-                if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else intent.getParcelableExtra(Intent.EXTRA_STREAM),
+                if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else intent.getParcelableExtra(Intent.EXTRA_STREAM)
             )
         }.orEmpty().filterNotNull()
         if (sent.isNotEmpty()) return sent

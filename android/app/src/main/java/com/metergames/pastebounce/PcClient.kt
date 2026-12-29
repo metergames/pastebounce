@@ -50,7 +50,7 @@ class PcClient(
     private val port: Int,
     private val code: String,
     private val phoneId: String,
-    private val phoneName: String,
+    private val phoneName: String
 ) : Closeable {
     private val socket = Socket()
     private lateinit var tls: SSLSocket

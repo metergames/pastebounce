@@ -38,7 +38,9 @@ namespace PasteBounce
                     string about = (nic.Name + " " + nic.Description).ToLowerInvariant();
                     found.Add(new Network
                     {
-                        Id = nic.Id, Name = nic.Name, Addresses = addresses,
+                        Id = nic.Id,
+                        Name = nic.Name,
+                        Addresses = addresses,
                         HasGateway = p.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any)),
                         IsCard = cardType && !VirtualWords.Any(about.Contains)
                     });

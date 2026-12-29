@@ -19,7 +19,7 @@ import java.util.concurrent.TimeoutException
 class VpnControl private constructor(
     private val context: Context,
     private val connection: ServiceConnection,
-    val api: IOpenVPNAPIService,
+    val api: IOpenVPNAPIService
 ) : Closeable {
     private class Status(val profileId: String?, val level: String)
 

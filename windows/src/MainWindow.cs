@@ -103,8 +103,14 @@ namespace PasteBounce
             // Radio buttons that look like tabs: arrow keys and screen readers work without extra code.
             var tab = new RadioButton
             {
-                Text = title, Appearance = Appearance.Button, AutoSize = true, FlatStyle = FlatStyle.Flat, Padding = new Padding(8, 3, 8, 3),
-                Margin = new Padding(0, 0, 6, 0), TextAlign = ContentAlignment.MiddleCenter, Cursor = Cursors.Hand
+                Text = title,
+                Appearance = Appearance.Button,
+                AutoSize = true,
+                FlatStyle = FlatStyle.Flat,
+                Padding = new Padding(8, 3, 8, 3),
+                Margin = new Padding(0, 0, 6, 0),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Cursor = Cursors.Hand
             };
             tab.FlatAppearance.BorderSize = 0;
             tab.FlatAppearance.CheckedBackColor = Soft;
@@ -300,7 +306,9 @@ namespace PasteBounce
                 string status = item.Problem ?? (item.Delivered ? "Delivered to " + item.DeliveredTo : "Waiting for " + (phone == null ? "your phone" : phone.Name));
                 _list.Items.Add(new ListViewItem(new[] { item.Name, SizeText(item.Size), status })
                 {
-                    Tag = item.Id, ToolTipText = item.Problem ?? "", ForeColor = item.Problem != null ? Color.Firebrick : item.Delivered ? Muted : ForeColor,
+                    Tag = item.Id,
+                    ToolTipText = item.Problem ?? "",
+                    ForeColor = item.Problem != null ? Color.Firebrick : item.Delivered ? Muted : ForeColor,
                     Selected = selected.Contains(item.Id)
                 });
             }

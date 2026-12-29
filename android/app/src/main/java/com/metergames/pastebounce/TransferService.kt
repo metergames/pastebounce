@@ -112,8 +112,8 @@ class TransferService : Service() {
                     if (cancelled) getString(R.string.cancelled) else connector.explain(e),
                     done = true,
                     failed = true,
-                    askToSwitchVpn = e is OtherVpnException && !cancelled,
-                ),
+                    askToSwitchVpn = e is OtherVpnException && !cancelled
+                )
             )
         } finally {
             Transfers.setConnection(id, null)
@@ -191,7 +191,7 @@ class TransferService : Service() {
             listOfNotNull(Arrivals.where(this, got.items), got.problem).joinToString("\n"),
             1000,
             done = true,
-            open = Arrivals.opener(this, got.items),
+            open = Arrivals.opener(this, got.items)
         )
         got.problem != null -> Progress(getString(R.string.not_collected), got.problem, done = true, failed = true)
         job == Job.TEST -> Progress(getString(R.string.connected_to, pc), getString(R.string.test_worked), 1000, done = true)

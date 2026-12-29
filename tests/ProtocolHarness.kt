@@ -161,7 +161,7 @@ private class Impostor(private val target: Int, private val lie: Boolean) : Auto
         val keytool = File(System.getProperty("java.home"), "bin/keytool").path
         val made = ProcessBuilder(
             keytool, "-genkeypair", "-alias", "own", "-keyalg", "EC", "-groupname", "secp256r1", "-dname", "CN=PasteBounce",
-            "-validity", "30", "-storetype", "PKCS12", "-keystore", store.path, "-storepass", password,
+            "-validity", "30", "-storetype", "PKCS12", "-keystore", store.path, "-storepass", password
         ).redirectErrorStream(true).start()
         val says = made.inputStream.bufferedReader().readText()
         check(made.waitFor() == 0) { says }
@@ -319,10 +319,13 @@ private fun run(pc: PcApp, work: File) {
     check("connection drops halfway", "IOException") {
         pc.send(big)
         connect().use { c ->
-            c.get(c.list().items.single().id, object : OutputStream() {
-                override fun write(b: Int) = Unit
-                override fun write(b: ByteArray, off: Int, len: Int) = Unit
-            }) { if (it > 1_000_000) throw IOException("dropped") }
+            c.get(
+                c.list().items.single().id,
+                object : OutputStream() {
+                    override fun write(b: Int) = Unit
+                    override fun write(b: ByteArray, off: Int, len: Int) = Unit
+                }
+            ) { if (it > 1_000_000) throw IOException("dropped") }
         }
     }
     check("the next try gets it whole", true) { connect().use { collect(it)["big.bin"]!!.contentEquals(big.readBytes()) } }
@@ -407,7 +410,10 @@ private fun run(pc: PcApp, work: File) {
         }
         check("the capture did see that traffic", true) { Thread.sleep(200); tap.seen.size() > 1500 }
         val computer = System.getenv("COMPUTERNAME") ?: "?"
-        check("nothing readable is in it", emptyList<String>()) { listOf("MARKER", "quick-brown", "PBNC", NAME_A, computer, pc.code).filter(tap::contains).map { if (it == pc.code) "(the pairing code)" else it } }
+        check("nothing readable is in it", emptyList<String>()) {
+            listOf("MARKER", "quick-brown", "PBNC", NAME_A, computer, pc.code).filter(tap::contains)
+                .map { if (it == pc.code) "(the pairing code)" else it }
+        }
         // Makes sure that the search itself works.
         check("the search would have found it", true) {
             Tap(ServerSocket(0).also { s -> thread(isDaemon = true) { s.accept().getInputStream().readBytes() } }.localPort).use { plain ->

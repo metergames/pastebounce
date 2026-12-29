@@ -1,0 +1,51 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{md,yml,yaml,json,html,css,js,mjs,csproj,manifest}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.bat]
+end_of_line = crlf
+
+[*.cs]
+# Short things on one line, long things on several. "dotnet format" keeps both.
+csharp_preserve_single_line_statements = true
+csharp_preserve_single_line_blocks = true
+dotnet_sort_system_directives_first = true
+# .NET Framework 4.8 and C# 7.3: suggestions for newer versions don't apply.
+dotnet_analyzer_diagnostic.category-Style.severity = none
+
+[*.{kt,kts}]
+ktlint_code_style = android_studio
+max_line_length = 180
+ij_kotlin_allow_trailing_comma = false
+ij_kotlin_allow_trailing_comma_on_call_site = false
+# Expressions and arguments may stay on one line as long as they are easy to read.
+ktlint_standard_function-signature = disabled
+ktlint_standard_function-expression-body = disabled
+ktlint_standard_class-signature = disabled
+ktlint_standard_multiline-expression-wrapping = disabled
+ktlint_standard_chain-method-continuation = disabled
+ktlint_standard_statement-wrapping = disabled
+ktlint_standard_if-else-wrapping = disabled
+ktlint_standard_if-else-bracing = disabled
+ktlint_standard_filename = disabled
+ktlint_standard_blank-line-between-when-conditions = disabled
+ktlint_standard_multiline-if-else = disabled
+ktlint_standard_argument-list-wrapping = disabled
+
+# Comes from OpenVPN for Android and stays the way it is.
+[android/app/src/main/{java,aidl}/de/blinkt/**]
+ktlint = disabled
+trim_trailing_whitespace = false
+insert_final_newline = false

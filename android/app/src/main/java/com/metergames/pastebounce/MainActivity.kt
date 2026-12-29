@@ -165,7 +165,7 @@ class MainActivity : Activity() {
             ComponentName(this, CollectTile::class.java),
             getString(R.string.get_from_pc),
             Icon.createWithResource(this, R.drawable.ic_notification),
-            mainExecutor,
+            mainExecutor
         ) { result ->
             if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) toast(getString(R.string.tile_already))
         }

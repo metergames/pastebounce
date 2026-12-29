@@ -45,7 +45,8 @@ namespace PasteBounce
                         Thread.Sleep(1000);
                     }
                 }
-            }) { IsBackground = true, Name = "pipe" }.Start();
+            })
+            { IsBackground = true, Name = "pipe" }.Start();
         }
 
         /// <summary>Returns the answer: empty when it worked, or what went wrong.</summary>

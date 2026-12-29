@@ -16,7 +16,7 @@ data class Progress(
     /** Another VPN is on. Only the person holding the phone can say whether to replace it. */
     val askToSwitchVpn: Boolean = false,
     /** Opens what arrived. */
-    val open: Intent? = null,
+    val open: Intent? = null
 )
 
 object Transfers {
