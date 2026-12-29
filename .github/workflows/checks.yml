@@ -133,6 +133,9 @@ jobs:
           api-level: 34
           target: aosp_atd
           arch: x86_64
+          # GitHub's machine has too little room for the normal 6 GB.
+          disk-size: 2G
+          emulator-boot-timeout: 240
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           working-directory: android
