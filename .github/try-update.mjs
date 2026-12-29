@@ -3,11 +3,12 @@
 //
 // Only for GitHub's Windows machines: it pretends to be github.com and installs PasteBounce for the current user.
 // Usage: node try-update.mjs <old exe> <folder with the new pastebounce-windows.exe and its update.txt>
-import { execFileSync, spawn } from 'node:child_process'
+import { execFile, execFileSync, spawn } from 'node:child_process'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import https from 'node:https'
 import tls from 'node:tls'
+import { promisify } from 'node:util'
 
 if (!process.env.GITHUB_ACTIONS || process.platform !== 'win32') throw new Error('Run this on GitHub only.')
 const [oldExe, shop] = process.argv.slice(2)
@@ -106,7 +107,8 @@ const again = await connect()
 again.hangUp()
 console.log('The same phone got in again with the same pairing code.')
 
-const answer = execFileSync(installed, ['--check-for-update'], { encoding: 'utf8' }).trim()
+// Not the Sync kind: this program also has to answer as github.com.
+const answer = (await promisify(execFile)(installed, ['--check-for-update'])).stdout.trim()
 if (answer !== 'latest') throw new Error(`The next check said "${answer}".`)
 const complaints = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim() : ''
 console.log(`Log: ${complaints || 'empty'}`)
