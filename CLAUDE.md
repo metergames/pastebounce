@@ -7,7 +7,7 @@ The name is written **PasteBounce** wherever people see it, and `pastebounce` in
 - `android/`: Kotlin, plain Android views, no libraries. minSdk 29, targetSdk as required by Google Play.
 - `tests/ProtocolHarness.kt`: runs the phone's real network code against the real PC app. It's the Gradle module `:transfer-test`.
 - `android/app/src/androidTest/`: runs the phone app on an emulator with a stand-in PC (`StandInPc.kt`), because GitHub's emulator machines run Linux.
-- The wire format is documented at the top of `windows/src/Protocol.cs`. `PcClient.kt` is the other half, and `StandInPc.kt` speaks it too: change all three together and bump the version byte.
+- The wire format is documented at the top of `windows/src/Protocol.cs`. `PcClient.kt` is the other half, and `StandInPc.kt` speaks it too. Released versions have to keep working: follow "Keep older versions working" in `CONTRIBUTING.md`.
 - `icon/icon.svg` is the only drawing of the icon. `node icon/export.mjs` makes every size and the banners from it.
 - `docs/`: the website, served by GitHub Pages. `play/`: texts and pictures for Google Play.
 - `HOW-IT-WORKS.md` explains the design. Keep it and `docs/privacy.html` true when the code changes.
@@ -23,6 +23,7 @@ The name is written **PasteBounce** wherever people see it, and `pastebounce` in
 - Only a tap by the user may turn on the VPN.
 - The PC app only installs updates signed with the release key (`windows/src/Updates.cs`, `.github/sign-update.sh`). Never add a way around that. If the key ever changes, old copies can't update any more.
 - The phone app never updates itself or looks for updates: Google Play forbids it.
+- People update their PC and their phone on different days. Never change an existing request, stored setting or `update.txt`; add to them. Only Ryan decides to raise `Oldest`/`OLDEST` (label `drops-old-versions`).
 - Received files are never opened or run automatically. File names from the network always go through `CleanName`.
 - One image goes on the clipboard only as an image, not also as a file, because some apps would paste it twice.
 - Never commit a keystore, password or pairing code. Never print them either.
@@ -45,4 +46,4 @@ The name is written **PasteBounce** wherever people see it, and `pastebounce` in
 
 ## Release
 
-Add a section to `CHANGELOG.md`, then push a tag like `v1.2.3`. The workflow builds and signs both apps, lets an older PC app update itself to the new one (`.github/try-update.mjs`), and prepares a draft. Both versions come from the tag. Ryan publishes it. The file names never change, because the website links to them and the PC app updates from them.
+Add a section to `CHANGELOG.md`, then push a tag like `v1.2.3`. The workflow builds and signs both apps, lets an older PC app update itself to the new one (`.github/try-update.mjs`), and prepares a draft. Both versions come from the tag. Ryan publishes it. If a version adds something that needs both apps, or raises `Oldest`, it goes to Google Play first and to GitHub once it can be installed there, because PCs update themselves within a day. The file names never change, because the website links to them and the PC app updates from them.

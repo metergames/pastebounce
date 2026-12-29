@@ -34,6 +34,16 @@ Every release has to pass a real update first: an older version is installed on 
 
 An older version is never installed, not even with a valid signature. The phone app never looks for updates by itself: Google Play does that, or you do.
 
+## Different versions
+
+The PC and the phone are updated on different days, so the first thing the two apps tell each other is the newest and the oldest version of the format they speak. They then use the newest one that both know.
+
+- **One app is older:** everything it knows keeps working.
+- **You ask for something the PC app doesn't know yet:** the phone says that the PC app needs an update.
+- **There is no version in common:** nothing is transferred, and the phone says which app to update, with a button if it's the phone. This is also how a version with a security problem can be locked out: the PC app updates itself and then turns away phones that are too old.
+
+Every change is tried with the last release and the oldest one that is still supported, in both directions, before it can be merged.
+
 ## Security
 
 **The goal:** only your own paired phones can send to or collect from your PC, and nobody on the network can read or change anything, even on public Wi-Fi.

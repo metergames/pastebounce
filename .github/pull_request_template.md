@@ -5,4 +5,4 @@
 
 
 - [ ] It adds no dependency, permission or background work, or I've explained why it's needed
-- [ ] If the wire format changed: both apps, the stand-in PC and the version byte changed together
+- [ ] It still works with the versions people already have ([how](https://github.com/metergames/pastebounce/blob/main/CONTRIBUTING.md#keep-older-versions-working))
