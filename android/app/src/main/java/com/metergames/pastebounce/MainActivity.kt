@@ -3,85 +3,140 @@ package com.metergames.pastebounce
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.StatusBarManager
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.view.View
-import android.widget.Button
 import android.widget.EditText
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import com.metergames.pastebounce.TransferService.Job
 
 class MainActivity : Activity() {
     private lateinit var prefs: Prefs
-    private lateinit var settingsPanel: View
-    private lateinit var vpnSwitch: Switch
-    private lateinit var vpnOffSwitch: Switch
     private var updating = false
+
+    /** The connection settings are open by themselves until the first connection has worked. */
+    private var showConnection = false
+    private var showAway = false
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         prefs = Prefs(this)
         setContentView(R.layout.activity_main)
+        padForSystemBars(findViewById(R.id.content), top = true)
+        showConnection = state?.getBoolean("connection") ?: false
+        showAway = state?.getBoolean("away") ?: false
 
-        findViewById<View>(R.id.pickPhotos).setOnClickListener { pick(photoPicker()) }
-        findViewById<View>(R.id.pickFiles).setOnClickListener { pick(filePicker()) }
-
-        settingsPanel = findViewById(R.id.settingsPanel)
-        settingsPanel.visibility = if (prefs.isSetUp) View.GONE else View.VISIBLE
-        findViewById<View>(R.id.settingsToggle).setOnClickListener {
-            settingsPanel.visibility = if (settingsPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        }
-
-        field(R.id.host).setText(prefs.host)
-        field(R.id.port).setText(prefs.port.toString())
-        field(R.id.code).setText(prefs.code)
-        findViewById<View>(R.id.save).setOnClickListener { if (save()) startActivity(SendActivity.forTest(this)) }
-
-        vpnSwitch = findViewById(R.id.vpnSwitch)
-        vpnOffSwitch = findViewById(R.id.vpnOffSwitch)
-        vpnSwitch.setOnCheckedChangeListener { _, on ->
-            if (updating) return@setOnCheckedChangeListener
-            if (on) setUpVpn() else prefs.autoVpn = false
+        onTap(R.id.pickPhotos) { pick(photoPicker()) }
+        onTap(R.id.pickFiles) { pick(filePicker()) }
+        onTap(R.id.collect) { startActivity(TransferActivity.forJob(this, Job.COLLECT)) }
+        onTap(R.id.addTile) { addTile() }
+        onTap(R.id.getPcApp) { browse(getString(R.string.website)) }
+        onTap(R.id.connectionToggle) {
+            showConnection = !showConnection
             refresh()
         }
-        vpnOffSwitch.setOnCheckedChangeListener { _, on -> if (!updating) prefs.vpnOffAfter = on }
-        findViewById<View>(R.id.vpnProfile).setOnClickListener { setUpVpn() }
+        onTap(R.id.awayToggle) {
+            showAway = !showAway
+            refresh()
+        }
+        onTap(R.id.getOpenVpn) { browse("https://play.google.com/store/apps/details?id=" + VpnControl.PACKAGE) }
+        onTap(R.id.vpnProfile) { setUpVpn() }
+        onTap(R.id.save) { if (save()) startActivity(TransferActivity.forJob(this, Job.TEST)) }
+
+        field(R.id.host).setText(prefs.host)
+        val port = prefs.port.toString()
+        field(R.id.port).setText(port)
+        field(R.id.code).setText(prefs.code)
+
+        onSwitch(R.id.receiveSwitch) {
+            prefs.receiveAutomatically = it
+            prefs.offeredReceive = true
+            ReceiveService.sync(this)
+        }
+        onSwitch(R.id.vpnSwitch) { if (it) setUpVpn() else prefs.autoVpn = false }
+        onSwitch(R.id.vpnOffSwitch) { prefs.vpnOffAfter = it }
+        onSwitch(R.id.vpnAlwaysSwitch) { prefs.alwaysSwitchVpn = it }
+    }
+
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        out.putBoolean("connection", showConnection)
+        out.putBoolean("away", showAway)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (prefs.isSetUp) {
+            // Collects what is waiting, if the PC can be reached right now. Never turns on the VPN.
+            if (prefs.pcName.isNotEmpty() && Connector(this).couldReachPc) TransferService.start(this, Transfers.QUIET, Job.LOOK)
+            ReceiveService.sync(this)
+        }
+        Transfers.watch(Transfers.QUIET) { refresh() }
+    }
+
+    override fun onStop() {
+        Transfers.unwatch(Transfers.QUIET)
+        super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
         refresh()
-        // Asked once, after the first successful connection. Only used for progress and failed sends.
-        if (Build.VERSION.SDK_INT >= 33 && prefs.pcName.isNotEmpty() && !prefs.askedNotifications) {
+        if (prefs.pcName.isEmpty()) return
+        // Both are asked once, after the first connection has worked.
+        if (Build.VERSION.SDK_INT >= 33 && !prefs.askedNotifications && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             prefs.askedNotifications = true
-            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
+        } else if (!prefs.offeredReceive) {
+            prefs.offeredReceive = true
+            AlertDialog.Builder(this)
+                .setTitle(R.string.receive_offer)
+                .setMessage(R.string.receive_help)
+                .setPositiveButton(R.string.turn_on) { _, _ ->
+                    prefs.receiveAutomatically = true
+                    ReceiveService.sync(this)
+                    refresh()
+                }
+                .setNegativeButton(R.string.not_now, null)
+                .show()
         }
     }
 
-    private fun field(id: Int): EditText = findViewById(id)
+    // ---- What is on screen ----
 
     private fun refresh() {
         updating = true
-        findViewById<TextView>(R.id.status).text = when {
-            !prefs.isSetUp -> getString(R.string.not_set_up)
-            prefs.pcName.isEmpty() -> prefs.host
-            else -> "${prefs.pcName}  ·  ${prefs.host}"
-        }
-        findViewById<Button>(R.id.pickPhotos).isEnabled = prefs.isSetUp
-        findViewById<Button>(R.id.pickFiles).isEnabled = prefs.isSetUp
-        vpnSwitch.isChecked = prefs.autoVpn
-        vpnOffSwitch.isChecked = prefs.vpnOffAfter
-        vpnOffSwitch.visibility = if (prefs.autoVpn) View.VISIBLE else View.GONE
-        findViewById<TextView>(R.id.vpnProfile).apply {
-            visibility = if (prefs.autoVpn) View.VISIBLE else View.GONE
-            text = getString(R.string.vpn_profile, prefs.vpnName)
-        }
+        val connected = prefs.pcName.isNotEmpty()
+        val vpnInstalled = VpnControl.isInstalled(this)
+        text(R.id.status, if (connected) getString(R.string.paired_with, prefs.pcName) else getString(R.string.not_set_up))
+
+        show(R.id.ready, prefs.isSetUp && connected)
+        show(R.id.addTile, Build.VERSION.SDK_INT >= 33)
+        check(R.id.receiveSwitch, prefs.receiveAutomatically)
+
+        // Setting up comes first, and nobody has to hear about a VPN before the normal way works.
+        show(R.id.connectionToggle, connected)
+        show(R.id.connection, !connected || showConnection)
+        show(R.id.getPcApp, !connected)
+        show(R.id.awayToggle, connected && !vpnInstalled)
+        show(R.id.away, connected && (vpnInstalled || showAway))
+        show(R.id.awayNoVpn, !vpnInstalled)
+        show(R.id.getOpenVpn, !vpnInstalled)
+        show(R.id.vpnSwitch, vpnInstalled)
+        check(R.id.vpnSwitch, prefs.autoVpn)
+        for (id in intArrayOf(R.id.vpnProfile, R.id.vpnOffSwitch, R.id.vpnAlwaysSwitch)) show(id, vpnInstalled && prefs.autoVpn)
+        text(R.id.vpnProfile, getString(R.string.vpn_profile, prefs.vpnName))
+        check(R.id.vpnOffSwitch, prefs.vpnOffAfter)
+        check(R.id.vpnAlwaysSwitch, prefs.alwaysSwitchVpn)
         updating = false
     }
 
@@ -94,23 +149,36 @@ class MainActivity : Activity() {
             port == null || port !in 1..65535 -> field(R.id.port).error = getString(R.string.error_port)
             code.count { it.isLetterOrDigit() } != 16 -> field(R.id.code).error = getString(R.string.error_code)
             else -> {
-                if (host != prefs.host) prefs.pcName = ""
                 prefs.host = host
                 prefs.port = port
                 prefs.code = code
-                refresh()
+                ReceiveService.sync(this)
                 return true
             }
         }
         return false
     }
 
+    private fun addTile() {
+        if (Build.VERSION.SDK_INT < 33) return
+        getSystemService(StatusBarManager::class.java).requestAddTileService(
+            ComponentName(this, CollectTile::class.java),
+            getString(R.string.get_from_pc),
+            Icon.createWithResource(this, R.drawable.ic_notification),
+            mainExecutor,
+        ) { result ->
+            if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) toast(getString(R.string.tile_already))
+        }
+    }
+
     // ---- Picking files ----
 
     private fun photoPicker(): Intent =
-        if (Build.VERSION.SDK_INT >= 33) Intent(MediaStore.ACTION_PICK_IMAGES)
-            .putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, minOf(100, MediaStore.getPickImagesMaxLimit()))
-        else filePicker().setType("image/*")
+        if (Build.VERSION.SDK_INT >= 33) {
+            Intent(MediaStore.ACTION_PICK_IMAGES).putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, minOf(100, MediaStore.getPickImagesMaxLimit()))
+        } else {
+            filePicker().setType("image/*")
+        }
 
     private fun filePicker(): Intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
         .addCategory(Intent.CATEGORY_OPENABLE)
@@ -125,24 +193,33 @@ class MainActivity : Activity() {
             PICK -> {
                 if (result != RESULT_OK || data == null) return
                 val clip = data.clipData
-                val uris: List<Uri> =
-                    if (clip != null) (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
-                    else listOfNotNull(data.data)
-                if (uris.isNotEmpty()) startActivity(SendActivity.forFiles(this, uris))
+                val uris: List<Uri> = if (clip != null) (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri } else listOfNotNull(data.data)
+                if (uris.isNotEmpty()) startActivity(TransferActivity.forFiles(this, uris))
             }
             // Each approval leads back to the next step.
-            VPN_APPROVAL -> if (result == RESULT_OK) setUpVpn() else refresh()
+            VPN_APPROVAL -> if (result == RESULT_OK) askOpenVpn() else refresh()
         }
     }
 
     // ---- Automatic VPN ----
 
-    /** Asks OpenVPN for permission, then for the list of profiles. Called again after each approval. */
+    /** Android may end another VPN as soon as OpenVPN asks for permission, so that is said first. */
     private fun setUpVpn() {
-        if (!VpnControl.isInstalled(this)) {
-            Toast.makeText(this, R.string.vpn_missing, Toast.LENGTH_LONG).show()
-            return
+        if (Connector(this).someVpnIsOn && !prefs.autoVpn) {
+            AlertDialog.Builder(this)
+                .setTitle(R.string.other_vpn)
+                .setMessage(R.string.vpn_setup_warning)
+                .setPositiveButton(R.string.go_on) { _, _ -> askOpenVpn() }
+                .setNegativeButton(R.string.cancel) { _, _ -> refresh() }
+                .setOnCancelListener { refresh() }
+                .show()
+        } else {
+            askOpenVpn()
         }
+    }
+
+    /** Asks OpenVPN for permission, then for the list of profiles. Called again after each approval. */
+    private fun askOpenVpn() {
         Thread {
             try {
                 VpnControl.open(this).use { vpn ->
@@ -152,17 +229,24 @@ class MainActivity : Activity() {
                         if (isFinishing || isDestroyed) return@runOnUiThread
                         when {
                             approval != null -> startActivityForResult(approval, VPN_APPROVAL)
-                            profiles.isEmpty() -> Toast.makeText(this, R.string.vpn_no_profiles, Toast.LENGTH_LONG).show()
+                            profiles.isEmpty() -> {
+                                toast(getString(R.string.vpn_no_profiles))
+                                refresh()
+                            }
                             profiles.size == 1 -> useProfile(profiles[0].mUUID, profiles[0].mName)
                             else -> AlertDialog.Builder(this)
                                 .setTitle(R.string.vpn_pick)
                                 .setItems(profiles.map { it.mName }.toTypedArray()) { _, i -> useProfile(profiles[i].mUUID, profiles[i].mName) }
+                                .setOnCancelListener { refresh() }
                                 .show()
                         }
                     }
                 }
             } catch (e: Exception) {
-                runOnUiThread { Toast.makeText(this, e.message ?: e.toString(), Toast.LENGTH_LONG).show() }
+                runOnUiThread {
+                    toast(e.message ?: e.toString())
+                    refresh()
+                }
             }
         }.start()
     }
@@ -172,6 +256,37 @@ class MainActivity : Activity() {
         prefs.vpnName = name
         prefs.autoVpn = true
         refresh()
+    }
+
+    // ---- Small helpers ----
+
+    private fun field(id: Int): EditText = findViewById(id)
+
+    private fun text(id: Int, value: String) {
+        findViewById<TextView>(id).text = value
+    }
+
+    private fun show(id: Int, visible: Boolean) {
+        findViewById<View>(id).visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
+    private fun check(id: Int, on: Boolean) {
+        findViewById<Switch>(id).isChecked = on
+    }
+
+    private fun onTap(id: Int, action: () -> Unit) = findViewById<View>(id).setOnClickListener { action() }
+
+    private fun onSwitch(id: Int, action: (Boolean) -> Unit) = findViewById<Switch>(id).setOnCheckedChangeListener { _, on ->
+        if (!updating) {
+            action(on)
+            refresh()
+        }
+    }
+
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+
+    private fun browse(address: String) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address))) }.onFailure { toast(address) }
     }
 
     private companion object {

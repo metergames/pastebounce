@@ -10,7 +10,7 @@
         <item name="android:textColorPrimary">@color/text</item>
         <item name="android:textColorSecondary">@color/text_muted</item>
     </style>
-    <style name="SendTheme" parent="@android:style/Theme.DeviceDefault.Dialog.NoActionBar">
+    <style name="SheetTheme" parent="@android:style/Theme.DeviceDefault.Dialog.NoActionBar">
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:windowBackground">@drawable/sheet</item>
         <item name="android:textColorPrimary">@color/text</item>

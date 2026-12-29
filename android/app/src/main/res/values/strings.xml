@@ -1,27 +1,132 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">PasteBounce</string>
-    <string name="not_set_up">Fill in the connection settings to start</string>
+    <string name="app_name" translatable="false">PasteBounce</string>
+    <string name="website" translatable="false">https://github.com/metergames/pastebounce</string>
+
+    <!-- Main screen -->
+    <string name="not_set_up">Connect to your PC to start</string>
+    <string name="paired_with">Set up with %1$s</string>
+    <string name="to_pc">To your PC</string>
     <string name="pick_photos">Photos and screenshots</string>
     <string name="pick_files">Any file</string>
-    <string name="share_hint">Or tap Share in any app and choose PasteBounce.</string>
+    <string name="share_hint">Or tap Share in any app and choose PasteBounce. Then press Ctrl+V on your PC.</string>
+    <string name="from_pc">From your PC</string>
+    <string name="get_from_pc">Get from PC</string>
+    <string name="get_hint">On your PC, right-click files and choose Send to &gt; Phone, or drop them on the PasteBounce window.</string>
+    <string name="add_tile">Add this button to Quick Settings</string>
+    <string name="tile_already">It\'s already in Quick Settings.</string>
+    <string name="receive_automatically">Receive automatically</string>
+    <string name="receive_offer">Receive automatically?</string>
+    <string name="receive_help">Things arrive as soon as you send them, whenever your phone can reach your PC. A small notification stays visible while this is on.</string>
+    <string name="turn_on">Turn on</string>
+    <string name="turn_off">Turn off</string>
+    <string name="not_now">Not now</string>
+
+    <!-- Connection settings -->
     <string name="connection">Connection settings</string>
-    <string name="setup_help">All three are shown in the PasteBounce window on your computer.</string>
+    <string name="setup_help">Open PasteBounce on your PC and copy what it shows under Phone setup. Your phone and your PC need to be on the same network.</string>
+    <string name="get_pc_app">Get PasteBounce for Windows</string>
     <string name="label_host">PC address</string>
     <string name="label_port">Port</string>
     <string name="label_code">Pairing code</string>
-    <string name="hint_host">192.168.1.20</string>
-    <string name="hint_code">ABCD-EFGH-JKLM-NPQR</string>
+    <string name="hint_host" translatable="false">192.168.1.20</string>
+    <string name="hint_code" translatable="false">ABCD-EFGH-JKMN-PQRS</string>
     <string name="save_test">Save and test</string>
     <string name="error_host">Enter your PC\'s address</string>
     <string name="error_port">Enter a port from 1 to 65535</string>
     <string name="error_code">The code has 16 letters and digits</string>
+
+    <!-- Away from home -->
+    <string name="away">Away from home?</string>
+    <string name="away_no_vpn">With a VPN to your home network, PasteBounce works from anywhere. If you use OpenVPN, it can turn the VPN on for a transfer and off again afterwards. That needs the free app OpenVPN for Android.</string>
+    <string name="get_openvpn">Get OpenVPN for Android</string>
     <string name="vpn_switch">Turn on the VPN when needed</string>
-    <string name="vpn_off_switch">Turn it off again after sending</string>
+    <string name="vpn_off_switch">Turn it off again afterwards</string>
+    <string name="vpn_always_switch">Replace another VPN without asking</string>
     <string name="vpn_profile">Profile: %1$s (tap to change)</string>
     <string name="vpn_pick">Which VPN profile?</string>
+    <string name="vpn_setup_warning">Setting this up can turn off the VPN that is on now.</string>
+    <string name="go_on">Continue</string>
     <string name="vpn_missing">OpenVPN for Android isn\'t installed.</string>
-    <string name="vpn_no_profiles">OpenVPN for Android has no profiles yet.</string>
+    <string name="vpn_silent">OpenVPN for Android didn\'t answer. Open it once, then try again.</string>
+    <string name="vpn_no_profiles">OpenVPN for Android has no profiles yet. Add yours there first.</string>
+    <string name="vpn_no_permission">OpenVPN no longer lets PasteBounce control it. Turn the VPN switch off and on again in PasteBounce.</string>
+    <string name="vpn_cant_start">OpenVPN couldn\'t start that profile. Pick it again in PasteBounce.</string>
+    <string name="vpn_stopped">The VPN stopped before it connected. Open OpenVPN to see why. If another VPN is set to Always-on, turn that off in Android\'s settings.</string>
+    <string name="vpn_login">The VPN rejected the login. Open OpenVPN to fix it.</string>
+    <string name="vpn_timeout">The VPN took too long to connect. Open OpenVPN to see why.</string>
+    <string name="vpn_starting">Turning on the VPN</string>
+    <string name="other_vpn">Another VPN is on</string>
+    <string name="other_vpn_detail">Your PC can\'t be reached through it. Switch to %1$s? This turns off the other VPN, and PasteBounce can\'t turn it back on.</string>
+    <string name="always_switch">Always switch without asking</string>
+    <string name="switch_and_send">Switch and send</string>
+    <string name="switch_and_get">Switch and get</string>
+
+    <!-- Progress -->
+    <string name="connecting">Connecting to your PC</string>
+    <string name="sending">Sending</string>
+    <string name="sending_n">Sending %1$d of %2$d</string>
+    <string name="getting">Getting from your PC</string>
+    <string name="getting_n">Getting %1$d of %2$d</string>
+    <string name="ready_to_paste">Ready to paste</string>
+    <string name="sent_copied">%1$s copied on %2$s. Press Ctrl+V.</string>
+    <string name="sent_to">Sent to %1$s</string>
+    <string name="sent_saved">%1$s saved on your PC.</string>
+    <string name="text">Text</string>
+    <string name="text_file_name">Text from PC.txt</string>
+    <plurals name="n_files">
+        <item quantity="one">%1$d file</item>
+        <item quantity="other">%1$d files</item>
+    </plurals>
+    <string name="connected_to">Connected to %1$s</string>
+    <string name="test_worked">Everything works.</string>
+    <string name="nothing_waiting">Nothing is waiting on %1$s</string>
+    <string name="nothing_waiting_detail">On your PC, right-click files and choose Send to &gt; Phone, or drop them on the PasteBounce window.</string>
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
+    <string name="open">Open</string>
+    <string name="share">Share</string>
+    <string name="copy">Copy</string>
+
+    <!-- What arrived -->
+    <plurals name="arrived_n">
+        <item quantity="one">%1$d item from %2$s</item>
+        <item quantity="other">%1$d items from %2$s</item>
+    </plurals>
+    <string name="arrived_text_from">Text from %1$s</string>
+    <string name="arrived_text">Text copied, ready to paste.</string>
+    <string name="arrived_text_short">Copied: %1$s</string>
+    <string name="saved_gallery">Saved in Pictures, folder PasteBounce.</string>
+    <string name="saved_downloads">Saved in Downloads, folder PasteBounce.</string>
+    <string name="saved_both">Saved in Pictures and Downloads, folder PasteBounce.</string>
+
+    <!-- Receive automatically -->
+    <string name="receive_connected">Connected to %1$s</string>
+    <string name="receive_waiting">Waiting until your PC can be reached</string>
+
+    <!-- Problems -->
+    <string name="not_sent">Not sent</string>
+    <string name="no_connection">Couldn\'t reach your PC</string>
+    <string name="not_collected">Couldn\'t get it from your PC</string>
+    <string name="nothing_to_send">Nothing to send</string>
+    <string name="nothing_to_send_detail">That app didn\'t share a file or any text.</string>
+    <string name="cancelled">Cancelled.</string>
+    <string name="fail_not_set_up">Open PasteBounce first and fill in the connection settings.</string>
+    <string name="fail_offline">Your phone isn\'t connected to any network right now.</string>
+    <string name="fail_wrong_code">Your PC refused the pairing code. Copy it from the PasteBounce window on your PC into Connection settings.</string>
+    <string name="fail_not_pastebounce">Something answered at that address, but not as your PC. Check the address and port in Connection settings. On your PC, check Settings &gt; Network in PasteBounce.</string>
+    <string name="fail_version">The versions don\'t match. Update PasteBounce on your phone and on your PC.</string>
+    <string name="fail_refused">Your PC is on, but PasteBounce isn\'t running on it, or it uses a different port than %1$d.</string>
+    <string name="fail_unreachable">Your PC didn\'t answer at %1$s. Check that it\'s awake, that your phone is on the same network, and that the address is still the one in the PasteBounce window.</string>
+    <string name="fail_unreachable_vpn">Your PC didn\'t answer at %1$s. Check that it\'s awake and that your VPN lets TCP port %2$d through to it.</string>
+    <string name="fail_bad_address">\"%1$s\" isn\'t a valid address. Check it in Connection settings.</string>
+    <string name="fail_dropped">The connection dropped partway. Try again.</string>
+    <string name="fail_no_permission">Android didn\'t let PasteBounce read that file. Try sharing it again.</string>
+    <string name="fail_old_share">That app shared the file in an old way that Android blocks. Use Any file in PasteBounce instead.</string>
+    <string name="fail_cant_open">Couldn\'t open %1$s.</string>
+
+    <!-- Notification settings -->
+    <string name="channel_progress">Transfers in progress</string>
+    <string name="channel_failed">Failed transfers</string>
+    <string name="channel_arrived">Arrived from your PC</string>
 </resources>

@@ -1,10 +1,11 @@
 package com.metergames.pastebounce
 
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import java.io.Closeable
 
-/** Progress of one send, shared between the service doing it and the window showing it. */
+/** Progress of one transfer, shared between the service doing it and the window showing it. */
 data class Progress(
     val title: String,
     val detail: String = "",
@@ -12,44 +13,57 @@ data class Progress(
     val permille: Int = -1,
     val done: Boolean = false,
     val failed: Boolean = false,
+    /** Another VPN is on. Only the person holding the phone can say whether to replace it. */
+    val askToSwitchVpn: Boolean = false,
+    /** Opens what arrived. */
+    val open: Intent? = null,
 )
 
 object Transfers {
+    /** The silent look at the waiting list whenever the app is opened. */
+    const val QUIET = 1L
+
     private val main = Handler(Looper.getMainLooper())
     private val latest = HashMap<Long, Progress>()
     private val cancelled = HashSet<Long>()
-    private val open = HashMap<Long, Closeable>()
-    private var watchedId = 0L
-    private var watcher: ((Progress) -> Unit)? = null
+    private val connections = HashMap<Long, Closeable>()
+    private val watchers = HashMap<Long, (Progress) -> Unit>()
 
     fun watch(id: Long, onChange: (Progress) -> Unit) = synchronized(this) {
-        watchedId = id
-        watcher = onChange
+        watchers[id] = onChange
         latest[id]?.let { main.post { onChange(it) } }
         Unit
     }
 
-    fun unwatch(id: Long) = synchronized(this) { if (watchedId == id) watcher = null }
-
-    fun isWatched(id: Long) = synchronized(this) { watcher != null && watchedId == id }
-
-    fun report(id: Long, progress: Progress) = synchronized(this) {
-        latest[id] = progress
-        if (watchedId == id) watcher?.let { w -> main.post { w(progress) } }
-        if (latest.size > 20) latest.keys.minOrNull()?.let(latest::remove)
+    fun unwatch(id: Long) = synchronized(this) {
+        watchers.remove(id)
         Unit
     }
 
-    /** Closing the socket is what actually interrupts a transfer that is under way. */
-    fun cancel(id: Long) {
-        val socket = synchronized(this) { cancelled.add(id); open[id] }
-        if (socket != null) Thread { runCatching { socket.close() } }.start()
+    fun isWatched(id: Long) = synchronized(this) { id in watchers }
+
+    fun report(id: Long, progress: Progress) = synchronized(this) {
+        latest[id] = progress
+        main.post { synchronized(this) { watchers[id] }?.invoke(progress) }
+        if (latest.size > 20) latest.keys.filter { it != QUIET }.minOrNull()?.let(latest::remove)
+        Unit
     }
+
+    /** Closing the connection is what actually interrupts a transfer that is under way. */
+    fun cancel(id: Long) {
+        val connection = synchronized(this) {
+            cancelled.add(id)
+            connections[id]
+        }
+        if (connection != null) Thread { runCatching { connection.close() } }.start()
+    }
+
+    fun cancelAll() = synchronized(this) { connections.keys.toList() }.forEach(::cancel)
 
     fun isCancelled(id: Long) = synchronized(this) { id in cancelled }
 
-    fun setOpen(id: Long, socket: Closeable?) = synchronized(this) {
-        if (socket == null) open.remove(id) else open[id] = socket
+    fun setConnection(id: Long, connection: Closeable?) = synchronized(this) {
+        if (connection == null) connections.remove(id) else connections[id] = connection
         Unit
     }
 }

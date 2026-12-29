@@ -1,30 +1,59 @@
-// End-to-end check: the phone app's real PcClient against a running copy of the PC app.
+// End-to-end check: the phone app's real PcClient against the real PC app, both directions, on Windows.
 //
-//   kotlinc -include-runtime -d harness.jar tests/ProtocolHarness.kt android/app/src/main/java/com/metergames/pastebounce/PcClient.kt
-//   java -Dfile.encoding=UTF-8 -jar harness.jar <pc address> <port> <pairing code>
+//   dotnet build windows -c Release
+//   cd android
+//   gradlew.bat :transfer-test:run
 //
-// It writes test files into the PC's receive folder and replaces the clipboard.
+// It starts its own copy of the PC app with its own settings, so a copy you use yourself is left alone.
+// It does replace what is on your clipboard.
 
 import com.metergames.pastebounce.Outcome
 import com.metergames.pastebounce.PcClient
-import com.metergames.pastebounce.WrongCodeException
+import com.metergames.pastebounce.PcProblemException
 import java.awt.Color
+import java.awt.Toolkit
+import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.StringSelection
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileDescriptor
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
+import java.io.PrintStream
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.net.Socket
+import java.nio.file.Files
+import java.security.KeyStore
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.X509TrustManager
+import kotlin.concurrent.thread
 import kotlin.system.exitProcess
+
+private const val PHONE_A = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+private const val PHONE_B = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+private const val NAME_A = "Marker Phone A"
+private const val NAME_B = "Marker Phone B"
+private const val SECRET = "MARKER-the-quick-brown-fox-0123456789"
 
 private var failures = 0
 
 private fun check(name: String, expected: Any?, action: () -> Any?) {
     val start = System.nanoTime()
-    val actual = try { action() } catch (e: Throwable) { e.javaClass.simpleName }
+    var trace: Throwable? = null
+    val actual = try { action() } catch (e: Throwable) { trace = e; e.javaClass.simpleName }
     val ok = actual == expected
     if (!ok) failures++
-    println("%-4s %-36s %s (%d ms)".format(if (ok) "ok" else "FAIL", name, if (ok) actual else "$actual, expected $expected", (System.nanoTime() - start) / 1_000_000))
+    println("%-4s %-44s %s (%d ms)".format(if (ok) "ok" else "FAIL", name, if (ok) actual else "$actual, expected $expected", (System.nanoTime() - start) / 1_000_000))
+    if (!ok) trace?.printStackTrace(System.out)
 }
 
 private class Endless(private val until: Long, private val thenFail: Boolean) : InputStream() {
@@ -38,18 +67,179 @@ private class Endless(private val until: Long, private val thenFail: Boolean) : 
     }
 }
 
-fun main(args: Array<String>) {
-    if (args.size != 3) { println("Usage: <pc address> <port> <pairing code>"); exitProcess(2) }
-    val host = args[0]
-    val port = args[1].toInt()
-    val code = args[2]
+/** A copy of the PC app that belongs to this test. */
+private class PcApp(private val exe: String) {
+    val dir: File = Files.createTempDirectory("pastebounce-test").toFile()
+    val received = File(dir, "received")
+    val port = ServerSocket(0).use { it.localPort }
+    val code: String
 
-    fun connect(c: String = code) = PcClient(host, port, c).also { it.connect(3000) }
-    fun send(vararg files: Pair<String, ByteArray>): Outcome = connect().use { pc ->
-        pc.begin(files.size)
-        for ((name, bytes) in files) pc.sendFile(name, bytes.size.toLong(), bytes.inputStream()) {}
-        pc.finish()
+    init {
+        File(dir, "settings.ini").writeText("port=$port\r\nfolder=$received\r\n")
+        start("--startup")
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
+        while (true) {
+            try { Socket("127.0.0.1", port).close(); break } catch (e: IOException) {
+                if (System.nanoTime() > until) throw IOException("The PC app didn't start listening.", e)
+                Thread.sleep(100)
+            }
+        }
+        code = File(dir, "settings.ini").readLines().first { it.startsWith("code=") }.removePrefix("code=")
     }
+
+    private fun start(vararg args: String): Process = ProcessBuilder(exe, *args).apply { environment()["PASTEBOUNCE_CONFIG"] = dir.path }.start()
+
+    /** A second launch, like Explorer does it. Returns the exit code. */
+    fun launch(vararg args: String): Int = start(*args).run {
+        if (!waitFor(20, TimeUnit.SECONDS)) { destroyForcibly(); -1 } else exitValue()
+    }
+
+    fun send(vararg files: File) = launch("--send", *files.map { it.path }.toTypedArray())
+
+    fun stop() {
+        launch("--quit")
+        Thread.sleep(1000)
+        dir.deleteRecursively()
+    }
+}
+
+/** Sits between the two, like someone on the same Wi-Fi with a packet capture running. */
+private class Tap(private val target: Int) : AutoCloseable {
+    private val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+    val port = server.localPort
+    val seen = ByteArrayOutputStream()
+
+    init {
+        thread(isDaemon = true) {
+            while (!server.isClosed) {
+                val phone = try { server.accept() } catch (_: IOException) { break }
+                val pc = Socket("127.0.0.1", target)
+                copy(phone, pc)
+                copy(pc, phone)
+            }
+        }
+    }
+
+    private fun copy(from: Socket, to: Socket) = thread(isDaemon = true) {
+        val buffer = ByteArray(65536)
+        try {
+            while (true) {
+                val n = from.getInputStream().read(buffer)
+                if (n < 0) break
+                synchronized(seen) { seen.write(buffer, 0, n) }
+                to.getOutputStream().write(buffer, 0, n)
+            }
+        } catch (_: IOException) {
+        } finally {
+            from.close()
+            to.close()
+        }
+    }
+
+    fun contains(marker: String): Boolean = synchronized(seen) {
+        val all = seen.toString(Charsets.ISO_8859_1)
+        listOf(Charsets.UTF_8, Charsets.UTF_16LE).any { marker.toByteArray(it).toString(Charsets.ISO_8859_1) in all }
+    }
+
+    override fun close() = server.close()
+}
+
+/** Someone in the middle who shows the phone a certificate of their own and passes on everything else. */
+private class Impostor(private val target: Int, private val lie: Boolean) : AutoCloseable {
+    private val context: SSLContext
+    private val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+    val port = server.localPort
+
+    init {
+        val store = Files.createTempDirectory("impostor").resolve("own.p12").toFile()
+        val password = "test-only"
+        val keytool = File(System.getProperty("java.home"), "bin/keytool").path
+        val made = ProcessBuilder(
+            keytool, "-genkeypair", "-alias", "own", "-keyalg", "EC", "-groupname", "secp256r1", "-dname", "CN=PasteBounce",
+            "-validity", "30", "-storetype", "PKCS12", "-keystore", store.path, "-storepass", password,
+        ).redirectErrorStream(true).start()
+        val says = made.inputStream.bufferedReader().readText()
+        check(made.waitFor() == 0) { says }
+        val keys = KeyStore.getInstance("PKCS12").apply { store.inputStream().use { load(it, password.toCharArray()) } }
+        store.parentFile.deleteRecursively()
+        val managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(keys, password.toCharArray()) }.keyManagers
+        val anything = object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>?, authType: String?) = Unit
+            override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>?, authType: String?) = Unit
+            override fun getAcceptedIssuers() = emptyArray<java.security.cert.X509Certificate>()
+        }
+        context = SSLContext.getInstance("TLS").apply { init(managers, arrayOf(anything), null) }
+        thread(isDaemon = true) {
+            while (!server.isClosed) {
+                val phone = try { server.accept() } catch (_: IOException) { break }
+                thread(isDaemon = true) { runCatching { serve(phone) } }
+            }
+        }
+    }
+
+    private fun serve(raw: Socket) {
+        val phone = context.socketFactory.createSocket(raw, null, raw.port, true) as SSLSocket
+        phone.useClientMode = false
+        val pc = context.socketFactory.createSocket("127.0.0.1", target) as SSLSocket
+        if (lie) {
+            // Greets like the real PC, then claims that the code was right.
+            phone.outputStream.write(pc.inputStream.readNBytes(21))
+            phone.inputStream.readNBytes(48)
+            phone.outputStream.write(byteArrayOf(1) + ByteArray(32) + byteArrayOf(0, 2) + "PC".toByteArray())
+            return
+        }
+        thread(isDaemon = true) { runCatching { phone.inputStream.copyTo(pc.outputStream) } }
+        runCatching { pc.inputStream.copyTo(phone.outputStream) }
+        phone.close()
+    }
+
+    override fun close() = server.close()
+}
+
+fun main(args: Array<String>) {
+    System.setOut(PrintStream(FileOutputStream(FileDescriptor.out), true, Charsets.UTF_8))
+    val exe = args.singleOrNull()?.takeIf { File(it).isFile } ?: run { println("Usage: <path to PasteBounce.exe>. Build it first."); exitProcess(2) }
+    val pc = PcApp(exe)
+    val work = Files.createTempDirectory("pastebounce-files").toFile()
+    try {
+        run(pc, work)
+    } finally {
+        pc.stop()
+        work.deleteRecursively()
+    }
+    println(if (failures == 0) "\nAll passed." else "\n$failures failed.")
+    exitProcess(if (failures == 0) 0 else 1)
+}
+
+private fun run(pc: PcApp, work: File) {
+    val host = "127.0.0.1"
+    fun connect(code: String = pc.code, port: Int = pc.port, id: String = PHONE_A, name: String = NAME_A) =
+        PcClient(host, port, code, id, name).also { try { it.connect(5000) } catch (e: IOException) { it.close(); throw e } }
+
+    fun send(vararg files: Pair<String, ByteArray>): Outcome = connect().use { c ->
+        c.begin(files.size)
+        for ((name, bytes) in files) c.sendFile(name, bytes.size.toLong(), bytes.inputStream()) {}
+        c.finish()
+    }
+
+    /** Collects like the phone does: save, then confirm. */
+    fun collect(c: PcClient): Map<String, ByteArray> = c.list().items.associate { item ->
+        val bytes = ByteArrayOutputStream().also { c.get(item.id, it) {} }.toByteArray()
+        c.done(item.id)
+        (if (item.isText) "(text)" else item.name) to bytes
+    }
+
+    /** Everything the PC answers to someone who doesn't use TLS, until it hangs up or two seconds have passed. */
+    fun unencrypted(hello: ByteArray): ByteArray = Socket(host, pc.port).use { s ->
+        s.soTimeout = 2000
+        s.getOutputStream().write(hello)
+        val heard = ByteArrayOutputStream()
+        try { s.getInputStream().copyTo(heard) } catch (_: IOException) { }
+        heard.toByteArray()
+    }
+
+    fun file(name: String, bytes: ByteArray) = File(work, name).apply { parentFile.mkdirs(); writeBytes(bytes) }
+    fun clipboard(flavor: DataFlavor): Any? = Toolkit.getDefaultToolkit().systemClipboard.getData(flavor)
 
     val png = ByteArrayOutputStream().also {
         val image = BufferedImage(1080, 2400, BufferedImage.TYPE_INT_RGB)
@@ -58,30 +248,178 @@ fun main(args: Array<String>) {
     }.toByteArray()
     val text = "hello".toByteArray()
 
-    check("connection test", Outcome.SAVED_ONLY) { connect().use { it.begin(0); it.finish() } }
-    check("code without dashes, lowercase", Outcome.SAVED_ONLY) { connect(code.lowercase().replace("-", "")).use { it.begin(0); it.finish() } }
-    check("wrong code is refused", WrongCodeException::class.java.simpleName) { connect("AAAA-BBBB-CCCC-DDDD") }
+    println("Pairing")
+    check("connect", true) { connect().use { it.pcName.isNotEmpty() } }
+    check("code without dashes, lowercase", true) { connect(pc.code.lowercase().replace("-", "")).use { it.pcName.isNotEmpty() } }
+    check("wrong code is refused", "WrongCodeException") { connect("AAAA-BBBB-CCCC-DDDD") }
+
+    println("\nPhone to PC")
     check("several files", Outcome.FILES_COPIED) { send("a.png" to png, "é notes.txt" to text, "empty.bin" to ByteArray(0)) }
+    check("they arrived unchanged", true) {
+        File(pc.received, "a.png").readBytes().contentEquals(png) && File(pc.received, "é notes.txt").readText() == "hello" && File(pc.received, "empty.bin").length() == 0L
+    }
     check("not really a picture", Outcome.FILES_COPIED) { send("broken.png" to text) }
     check("names that try to escape", Outcome.FILES_COPIED) {
         send("..\\..\\evil.txt" to text, "../../CON.txt" to text, "C:\\Windows\\a:b.txt" to text, "..." to text, "n".repeat(400) + ".pdf" to text)
     }
+    check("they stayed in the folder", listOf("_CON.txt", "a_b.txt", "evil.txt", "file")) {
+        listOf("_CON.txt", "a_b.txt", "evil.txt", "file").filter { File(pc.received, it).isFile }
+    }
     check("200 MB", Outcome.FILES_COPIED) { connect().use { it.begin(1); it.sendFile("big.bin", 200_000_000, Endless(200_000_000, false)) {}; it.finish() } }
     check("unknown size", Outcome.FILES_COPIED) { connect().use { it.begin(1); it.sendFile("unknown.bin", -1, Endless(300_000, false)) {}; it.finish() } }
-    check("phone drops on the 2nd of 2", IOException::class.java.simpleName) {
+    check("phone drops on the 2nd of 2", "IOException") {
         connect().use { it.begin(2); it.sendFile("kept.txt", 5, text.inputStream()) {}; it.sendFile("lost.bin", 9_000_000, Endless(200_000, true)) {} }
     }
-    check("junk instead of the protocol", true) {
-        Socket(host, port).use { it.getOutputStream().write(ByteArray(200)); it.soTimeout = 5000; it.getInputStream().readBytes().size < 100 }
-    }
-    check("still works after 20 idle clients", Outcome.SAVED_ONLY) {
-        List(20) { Socket(host, port) }.forEach { it.close() }
-        Thread.sleep(500)
-        connect().use { it.begin(0); it.finish() }
+    Thread.sleep(500)
+    check("the 1st was kept, no half file is left", true) {
+        File(pc.received, "kept.txt").isFile && pc.received.list()!!.none { it.startsWith("lost") || it.endsWith(".part") }
     }
     check("text", Outcome.TEXT_COPIED) { connect().use { it.begin(1); it.sendText("https://example.com/é ✓ 日本"); it.finish() } }
+    check("it is on the clipboard", "https://example.com/é ✓ 日本") { clipboard(DataFlavor.stringFlavor) }
     check("one screenshot", Outcome.IMAGE_COPIED) { send("Screenshot.png" to png) }
+    check("it is on the clipboard as a picture only", "1080x2400, no file") {
+        val picture = clipboard(DataFlavor.imageFlavor) as BufferedImage
+        val asFile = Toolkit.getDefaultToolkit().systemClipboard.isDataFlavorAvailable(DataFlavor.javaFileListFlavor)
+        "${picture.width}x${picture.height}, ${if (asFile) "also a file" else "no file"}"
+    }
 
-    println(if (failures == 0) "\nAll passed. Press Ctrl+V somewhere: a blue phone-shaped picture should appear." else "\n$failures failed.")
-    exitProcess(if (failures == 0) 0 else 1)
+    println("\nPC to phone")
+    check("nothing is waiting", 0) { connect().use { it.list().items.size } }
+    check("one file through Send to", 0) { pc.send(file("report é.pdf", text)) }
+    check("it is collected unchanged", "hello") { connect().use { collect(it)["report é.pdf"]?.decodeToString() } }
+    check("and only once", 0) { connect().use { it.list().items.size } }
+    val several = listOf(file("1.png", png), file("2.txt", text), file("empty.txt", ByteArray(0)))
+    check("several files", 0) { pc.send(*several.toTypedArray()) }
+    check("all are collected unchanged", true) { connect().use { c -> collect(c).let { got -> got.size == 3 && several.all { got[it.name]!!.contentEquals(it.readBytes()) } } } }
+    val big = file("big.bin", ByteArray(50_000_000) { (it * 31).toByte() })
+    check("50 MB", true) { pc.send(big); connect().use { collect(it)["big.bin"]!!.contentEquals(big.readBytes()) } }
+    check("text from the clipboard", SECRET) {
+        Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(SECRET), null)
+        pc.launch("--send-clipboard")
+        connect().use { collect(it)["(text)"]?.decodeToString() }
+    }
+    check("a picture from the clipboard", "1080x2400") {
+        send("Screenshot.png" to png)
+        pc.launch("--send-clipboard")
+        connect().use { ImageIO.read(collect(it).entries.single { e -> e.key.endsWith(".png") }.value.inputStream()) }.let { "${it.width}x${it.height}" }
+    }
+    check("our copy of that picture is gone", 0) { File(pc.dir, "pictures").list()?.size ?: 0 }
+    check("sending and collecting in one connection", listOf("2.txt")) {
+        pc.send(several[1])
+        connect().use { c -> c.begin(1); c.sendFile("up.txt", 5, text.inputStream()) {}; c.finish(); collect(c).keys.toList() }
+    }
+    check("a folder is turned down", 1) { pc.send(work) }
+
+    println("\nNothing gets lost or doubled")
+    check("connection drops halfway", "IOException") {
+        pc.send(big)
+        connect().use { c ->
+            c.get(c.list().items.single().id, object : OutputStream() {
+                override fun write(b: Int) = Unit
+                override fun write(b: ByteArray, off: Int, len: Int) = Unit
+            }) { if (it > 1_000_000) throw IOException("dropped") }
+        }
+    }
+    check("the next try gets it whole", true) { connect().use { collect(it)["big.bin"]!!.contentEquals(big.readBytes()) } }
+    check("saved, but the confirmation is lost", 1) {
+        pc.send(several[1])
+        connect().use { c -> c.get(c.list().items.single().id, ByteArrayOutputStream()) {} }
+        connect().use { it.list().items.size }
+    }
+    check("the phone confirms it later", 0) { connect().use { c -> c.done(c.list().items.single().id); c.list().items.size } }
+    check("confirming twice does no harm", 0) {
+        pc.send(several[1])
+        connect().use { c -> val id = c.list().items.single().id; c.done(id); c.done(id); c.list().items.size }
+    }
+    check("an ID that isn't on the list", "PcProblemException") { connect().use { it.get("c".repeat(32), ByteArrayOutputStream()) {} } }
+    check("the connection survives that", 0) {
+        connect().use { c -> try { c.get("c".repeat(32), ByteArrayOutputStream()) {} } catch (_: PcProblemException) { }; c.list().items.size }
+    }
+    check("a file that changed is not sent", "\"changing.txt\" was changed on the PC after it was added. Add it again there.") {
+        val f = file("changing.txt", text)
+        pc.send(f)
+        f.writeText("something else")
+        connect().use { c -> try { c.get(c.list().items.single().id, ByteArrayOutputStream()) {} } catch (e: PcProblemException) { e.message } }
+    }
+    check("a file that was deleted is not sent", "\"gone.txt\" was moved or deleted on the PC. Add it again there.") {
+        val f = file("gone.txt", text)
+        pc.send(f)
+        f.delete()
+        connect().use { c -> try { c.get(c.list().items.single().id, ByteArrayOutputStream()) {} } catch (e: PcProblemException) { e.message } }
+    }
+
+    println("\nWaiting for something to arrive")
+    check("the phone hears about it right away", listOf("2.txt")) {
+        connect().use { c ->
+            val revision = c.list().revision
+            val heard = CompletableFuture.supplyAsync { c.waitForChange(revision); System.nanoTime() }
+            Thread.sleep(700)
+            check(!heard.isDone) { "It didn't wait." }
+            pc.send(several[1])
+            heard.get(3, TimeUnit.SECONDS)
+            collect(c).keys.toList()
+        }
+    }
+    check("a newer connection takes over", true) {
+        val old = connect()
+        val revision = old.list().revision
+        val ended = CompletableFuture.supplyAsync { runCatching { old.waitForChange(revision) }.isFailure }
+        Thread.sleep(300)
+        connect().use { c ->
+            val waiting = CompletableFuture.supplyAsync { runCatching { c.waitForChange(revision) }.isSuccess }
+            ended.get(5, TimeUnit.SECONDS).also { pc.send(several[1]) } && waiting.get(5, TimeUnit.SECONDS)
+        }.also { old.close() }
+    }
+    connect().use(::collect)
+
+    println("\nTwo phones")
+    check("a second phone is set up", true) { connect(id = PHONE_B, name = NAME_B).use { it.pcName.isNotEmpty() } }
+    check("something for phone B only", 0) { pc.launch("--send", "--phone", NAME_B, several[1].path) }
+    check("phone A doesn't see it", 0) { connect().use { it.list().items.size } }
+    check("phone A can't take it by its ID", "PcProblemException") {
+        val id = connect(id = PHONE_B, name = NAME_B).use { it.list().items.single().id }
+        connect().use { it.get(id, ByteArrayOutputStream()) {} }
+    }
+    check("phone B gets it", listOf("2.txt")) { connect(id = PHONE_B, name = NAME_B).use { collect(it).keys.toList() } }
+    check("a phone that doesn't exist", 1) { pc.launch("--send", "--phone", "Nobody", several[1].path) }
+
+    println("\nEncryption")
+    check("without encryption, the PC says nothing", 0) { unencrypted(ByteArray(0)).size }
+    check("an unencrypted hello is turned away", false) { "PBNC" in unencrypted("PBNC".toByteArray() + ByteArray(48)).toString(Charsets.ISO_8859_1) }
+    check("junk is turned away", false) { "PBNC" in unencrypted(ByteArray(200)).toString(Charsets.ISO_8859_1) }
+    check("a swapped certificate: the PC refuses", "WrongCodeException") { Impostor(pc.port, lie = false).use { connect(port = it.port) } }
+    check("a swapped certificate: the phone refuses", "NotPasteBounceException") { Impostor(pc.port, lie = true).use { connect(port = it.port) } }
+    Tap(pc.port).use { tap ->
+        check("both ways through a packet capture", "$SECRET-down") {
+            pc.launch("--send", "--phone", NAME_A, file("$SECRET-down.txt", "$SECRET-down".toByteArray()).path)
+            connect(port = tap.port).use { c ->
+                c.begin(2)
+                c.sendFile("$SECRET-up.txt", SECRET.length.toLong(), SECRET.byteInputStream()) {}
+                c.sendText(SECRET)
+                c.finish()
+                collect(c)["$SECRET-down.txt"]?.decodeToString()
+            }
+        }
+        check("the capture did see that traffic", true) { Thread.sleep(200); tap.seen.size() > 1500 }
+        val computer = System.getenv("COMPUTERNAME") ?: "?"
+        check("nothing readable is in it", emptyList<String>()) { listOf("MARKER", "quick-brown", "PBNC", NAME_A, computer, pc.code).filter(tap::contains).map { if (it == pc.code) "(the pairing code)" else it } }
+        // Makes sure that the search itself works.
+        check("the search would have found it", true) {
+            Tap(ServerSocket(0).also { s -> thread(isDaemon = true) { s.accept().getInputStream().readBytes() } }.localPort).use { plain ->
+                Socket(host, plain.port).use { it.getOutputStream().write("x$SECRET".toByteArray()); Thread.sleep(300) }
+                plain.contains("MARKER")
+            }
+        }
+    }
+
+    println("\nStaying available")
+    check("still works after 20 idle clients", true) {
+        List(20) { Socket(host, pc.port) }.forEach { it.close() }
+        Thread.sleep(500)
+        connect().use { it.pcName.isNotEmpty() }
+    }
+    check("nothing private in the log", emptyList<String>()) {
+        val log = File(pc.dir, "log.txt").takeIf { it.exists() }?.readText().orEmpty()
+        listOf(SECRET, pc.code, "https://example.com").filter { it in log }.map { it.take(6) }
+    }
 }

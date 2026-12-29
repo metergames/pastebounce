@@ -40,6 +40,12 @@ android {
     buildTypes {
         getByName("release") { signingConfig = signingConfigs.findByName("release") }
     }
+    lint {
+        warningsAsErrors = true
+        // targetSdk is what Google Play requires. Raising it is a decision, not a chore: 37 needs a new permission.
+        // Newer versions of the build tools are Dependabot's job, so they shouldn't fail someone's pull request.
+        disable += setOf("OldTargetApi", "GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable", "PluralsCandidate")
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

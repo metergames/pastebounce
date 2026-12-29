@@ -10,7 +10,7 @@
         <item name="android:textColorPrimary">@color/text</item>
         <item name="android:textColorSecondary">@color/text_muted</item>
     </style>
-    <style name="SendTheme" parent="@android:style/Theme.DeviceDefault.Light.Dialog.NoActionBar">
+    <style name="SheetTheme" parent="@android:style/Theme.DeviceDefault.Light.Dialog.NoActionBar">
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:windowBackground">@drawable/sheet</item>
         <item name="android:textColorPrimary">@color/text</item>
@@ -29,6 +29,30 @@
     <style name="Secondary" parent="Primary">
         <item name="android:background">@drawable/button_secondary</item>
         <item name="android:textColor">@color/text</item>
+    </style>
+    <style name="Heading">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">28dp</item>
+        <item name="android:layout_marginBottom">10dp</item>
+        <item name="android:accessibilityHeading">true</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:textSize">18sp</item>
+    </style>
+    <style name="Note">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/text_muted</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+    <style name="Link">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:background">?android:attr/selectableItemBackground</item>
+        <item name="android:textColor">@color/accent</item>
+        <item name="android:textSize">16sp</item>
     </style>
     <style name="FieldLabel">
         <item name="android:layout_width">match_parent</item>
