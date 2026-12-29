@@ -1,0 +1,220 @@
+# Runs on every pull request. "all-checks" at the bottom is the only one that has to pass before merging.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Pull requests can contain anyone's code, so nothing here may write to the repo or see a secret.
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      pc: ${{ steps.look.outputs.pc }}
+      phone: ${{ steps.look.outputs.phone }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: look
+        env:
+          IS_PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
+        run: |
+          both='^(tests/|\.github/workflows/|\.editorconfig|\.gitattributes)'
+          files=$(git diff --name-only HEAD^1 HEAD)
+          for part in pc phone; do
+            [ $part = pc ] && own='^windows/' || own='^android/'
+            if [ "$IS_PULL_REQUEST" != true ] || grep -qE "$both|$own" <<< "$files"; then echo "$part=true"; else echo "$part=false"; fi
+          done | tee -a "$GITHUB_OUTPUT"
+
+  pc:
+    name: PC app
+    needs: changes
+    if: needs.changes.outputs.pc == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: "Build without warnings (dotnet build windows -c Release)"
+        run: dotnet build windows -c Release
+      - name: "Style (fix with: dotnet format windows)"
+        run: dotnet format windows --verify-no-changes
+
+  transfer:
+    name: Transfer test
+    needs: changes
+    if: needs.changes.outputs.pc == 'true' || needs.changes.outputs.phone == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: Build the PC app
+        run: dotnet build windows -c Release
+      - name: "Both directions, with the real PC app (cd android, gradlew.bat :transfer-test:run)"
+        working-directory: android
+        run: ./gradlew.bat :transfer-test:run --console=plain
+
+  phone:
+    name: Phone app
+    needs: changes
+    if: needs.changes.outputs.phone == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: "Style (fix with: gradlew ktlintFormat)"
+        run: ./gradlew ktlint --console=plain
+      - name: "Unit tests (gradlew testDebugUnitTest)"
+        run: ./gradlew :app:testDebugUnitTest --console=plain
+      - name: "Android Lint (gradlew lintDebug)"
+        run: ./gradlew :app:lintDebug --console=plain
+      - name: "Release build (gradlew assembleRelease)"
+        run: ./gradlew :app:assembleRelease --console=plain
+
+  emulator:
+    name: Phone app on an emulator
+    needs: changes
+    if: needs.changes.outputs.phone == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Build the tests
+        working-directory: android
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --console=plain
+      - name: "Send and collect (gradlew connectedDebugAndroidTest)"
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: aosp_atd
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          working-directory: android
+          script: ./gradlew :app:connectedDebugAndroidTest --console=plain
+
+  # GitHub offers these two on public repositories only.
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    needs: changes
+    if: github.event.repository.private == false && (needs.changes.outputs.pc == 'true' || needs.changes.outputs.phone == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: csharp
+            build-mode: none
+          - language: java-kotlin
+            build-mode: manual
+          - language: actions
+            build-mode: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: matrix.language == 'java-kotlin'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+      - if: matrix.language == 'java-kotlin'
+        working-directory: android
+        run: ./gradlew :app:compileDebugKotlin --no-build-cache --rerun-tasks --console=plain
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+
+  dependencies:
+    name: New dependencies
+    if: github.event_name == 'pull_request' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+
+  secrets:
+    name: No passwords or keys
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      VERSION: 8.30.1
+      SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Look through the whole history with Gitleaks
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact .
+
+  all-checks:
+    if: always()
+    needs: [changes, pc, transfer, phone, emulator, codeql, dependencies, secrets]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Everything passed, or didn't apply
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<< "$RESULTS" > /dev/null || { echo "::error::Open the check with a red cross to see what went wrong. The command to repeat it on your own PC is in the name of the step."; exit 1; }

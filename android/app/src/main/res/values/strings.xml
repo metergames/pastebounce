@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">PasteBounce</string>
-    <string name="website" translatable="false">https://github.com/metergames/pastebounce</string>
+    <string name="website" translatable="false">https://metergames.github.io/pastebounce/</string>
+    <string name="privacy_page" translatable="false">https://metergames.github.io/pastebounce/privacy.html</string>
+    <string name="source_page" translatable="false">https://github.com/metergames/pastebounce</string>
 
     <!-- Main screen -->
     <string name="not_set_up">Connect to your PC to start</string>
@@ -21,6 +23,10 @@
     <string name="turn_on">Turn on</string>
     <string name="turn_off">Turn off</string>
     <string name="not_now">Not now</string>
+
+    <string name="help">Help</string>
+    <string name="privacy">Privacy</string>
+    <string name="source">Source code and licences</string>
 
     <!-- Connection settings -->
     <string name="connection">Connection settings</string>

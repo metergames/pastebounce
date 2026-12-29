@@ -271,7 +271,7 @@ namespace PasteBounce
     internal static class App
     {
         public const string Name = "PasteBounce";
-        public const string Website = "https://github.com/metergames/pastebounce";
+        public const string Website = "https://metergames.github.io/pastebounce/";
 
         public const string StartupCommand = "--startup";
         public const string SendCommand = "--send";

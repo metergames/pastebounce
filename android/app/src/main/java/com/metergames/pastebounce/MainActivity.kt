@@ -40,6 +40,9 @@ class MainActivity : Activity() {
         onTap(R.id.collect) { startActivity(TransferActivity.forJob(this, Job.COLLECT)) }
         onTap(R.id.addTile) { addTile() }
         onTap(R.id.getPcApp) { browse(getString(R.string.website)) }
+        onTap(R.id.help) { browse(getString(R.string.website)) }
+        onTap(R.id.privacy) { browse(getString(R.string.privacy_page)) }
+        onTap(R.id.source) { browse(getString(R.string.source_page)) }
         onTap(R.id.connectionToggle) {
             showConnection = !showConnection
             refresh()
