@@ -5,6 +5,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Net.Sockets;
+using System.Runtime;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Windows.Forms;
@@ -27,6 +28,7 @@ namespace PasteBounce
         /// <summary>Sent while the question about which phone is still open.</summary>
         private readonly List<WaitingItem> _undecided = new List<WaitingItem>();
         private Action _balloonClicked;
+        private readonly Timer _tidy = new Timer { Interval = 5000 };
 
         public readonly Settings Settings = Settings.Load();
         public readonly Outbox Outbox;
@@ -70,6 +72,7 @@ namespace PasteBounce
             }
             if (_server != null) ListenProblem = Listen(Settings.Port);
 
+            _tidy.Tick += delegate { Tidy(); };
             Outbox.Changed += () => Later(RefreshWindow);
             Settings.PhoneAdded += phone => Later(() =>
             {
@@ -118,6 +121,23 @@ namespace PasteBounce
             catch (InvalidOperationException) { } // Quitting.
         }
 
+        /// <summary>
+        /// A picture takes up to 100 MB for a moment, and .NET only clears that away when it needs more memory. An app
+        /// that waits never does, so this asks for it: once, a few seconds after the last picture.
+        /// </summary>
+        private void TidySoon()
+        {
+            _tidy.Stop();
+            _tidy.Start();
+        }
+
+        private void Tidy()
+        {
+            _tidy.Stop();
+            GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect();
+        }
+
         // ---- PC to phone ----
 
         public void ChooseFiles(IWin32Window owner)
@@ -156,6 +176,7 @@ namespace PasteBounce
 
         public string SendClipboard(string phone = "")
         {
+            TidySoon();
             try
             {
                 if (Clipboard.ContainsFileDropList()) return SendFiles(Clipboard.GetFileDropList().Cast<string>().ToArray(), phone);
@@ -236,6 +257,7 @@ namespace PasteBounce
             {
                 _last = r;
                 _copyLast.Enabled = true;
+                TidySoon();
                 Outcome outcome = Outcome.SavedOnly;
                 bool copyFailed = false;
                 if (Settings.AutoCopy || r.Text != null) // Text isn't saved anywhere, so it is always copied.
@@ -261,6 +283,7 @@ namespace PasteBounce
             if (_last == null) return;
             _last.Files.RemoveAll(f => !File.Exists(f));
             if (!_last.Any) { Tell("Nothing to copy", "The last item was moved or deleted.", OpenFolder); return; }
+            TidySoon();
             try { ClipboardWriter.Put(_last); }
             catch (Exception e) { Log.Write("Clipboard: " + e.Message); }
         }
