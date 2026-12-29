@@ -53,7 +53,7 @@ namespace PasteBounce
         {
             var next = new TcpListener(IPAddress.Any, port);
             next.Server.ExclusiveAddressUse = true;
-            next.Start(8);
+            next.Start(64); // Connections in a burst that wait their turn. Too few, and Windows turns the rest away.
             Stop();
             _listener = next;
             new Thread(() => AcceptLoop(next)) { IsBackground = true, Name = "accept" }.Start();
