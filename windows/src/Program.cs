@@ -21,6 +21,7 @@ namespace PasteBounce
             Log.File = Path.Combine(Settings.DefaultDir, "log.txt");
 
             if (args.Contains(App.UninstallCommand)) { Install.Uninstall(); return 0; }
+            if (args.FirstOrDefault() == App.CheckUpdateCommand) return UpdateCheck.Run(args);
             Order order = Order.From(args);
             if (Install.HandOver(order.ToWords())) return 0;
 

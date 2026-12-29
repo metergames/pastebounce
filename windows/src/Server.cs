@@ -38,6 +38,11 @@ namespace PasteBounce
         private TcpListener _listener;
         private int _strangers;
         private int _phones;
+        private int _transfers;
+        private int _lastTransfer = Environment.TickCount;
+
+        /// <summary>Nothing is being transferred, and nothing was a minute ago.</summary>
+        public bool IsQuiet { get { return _transfers == 0 && unchecked((uint)(Environment.TickCount - _lastTransfer)) > 60000; } }
 
         public Server(Settings settings, Outbox outbox, Func<Received, Outcome> deliver)
         {
@@ -188,9 +193,9 @@ namespace PasteBounce
                 var request = (Request)Protocol.ReadExactly(net, 1)[0];
                 switch (request)
                 {
-                    case Request.Send: Receive(net, phone); break;
+                    case Request.Send: Transfer(() => Receive(net, phone)); break;
                     case Request.List: List(net, phone); break;
-                    case Request.Get: Get(net, phone); break;
+                    case Request.Get: Transfer(() => Get(net, phone)); break;
                     case Request.Done:
                         _outbox.Done(Protocol.ReadId(net), phone);
                         Protocol.Ok(net);
@@ -207,6 +212,17 @@ namespace PasteBounce
                         break;
                     default: throw new InvalidDataException("Unknown request " + (byte)request + ".");
                 }
+            }
+        }
+
+        private void Transfer(Action action)
+        {
+            Interlocked.Increment(ref _transfers);
+            try { action(); }
+            finally
+            {
+                _lastTransfer = Environment.TickCount;
+                Interlocked.Decrement(ref _transfers);
             }
         }
 

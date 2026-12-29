@@ -26,6 +26,9 @@ namespace PasteBounce
         private static readonly string InstalledExe = Path.Combine(Folder, App.Name + ".exe");
         private static readonly string SendToShortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SendTo), "Phone (" + App.Name + ").lnk");
 
+        /// <summary>Where a new version waits until it takes over.</summary>
+        public static string DownloadedUpdate { get { return Path.Combine(Settings.IsTest ? Settings.TestDir : Folder, "update", "pastebounce-windows.exe"); } }
+
         private static bool IsInstalledCopy { get { return string.Equals(Application.ExecutablePath, InstalledExe, StringComparison.OrdinalIgnoreCase); } }
 
         // ---- Installing and updating ----
@@ -46,7 +49,7 @@ namespace PasteBounce
                 {
                     if (!CloseRunningCopy()) return false;
                     Directory.CreateDirectory(Folder);
-                    File.WriteAllBytes(InstalledExe, self);
+                    PutInPlace(self);
                     Register();
                     if (isNew) SetStartsWithWindows(true); // Shown in Settings, so it can be turned off right away.
                 }
@@ -59,6 +62,23 @@ namespace PasteBounce
                 // Better to run from here than not at all.
                 Log.Write("Couldn't install: " + e.Message);
                 return false;
+            }
+        }
+
+        /// <summary>Never leaves half a program behind. Security programs like to hold on to one that has just closed.</summary>
+        private static void PutInPlace(byte[] program)
+        {
+            string next = InstalledExe + ".new";
+            File.WriteAllBytes(next, program);
+            for (int attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    if (File.Exists(InstalledExe)) File.Replace(next, InstalledExe, null);
+                    else File.Move(next, InstalledExe);
+                    return;
+                }
+                catch (Exception e) when (attempt < 10 && (e is IOException || e is UnauthorizedAccessException)) { Thread.Sleep(300); }
             }
         }
 
@@ -202,6 +222,7 @@ namespace PasteBounce
             Settings settings = Settings.Load();
             SetStartsWithWindows(false);
             try { File.Delete(SendToShortcut); } catch (Exception e) { Log.Write("Send to: " + e.Message); }
+            try { Directory.Delete(Path.GetDirectoryName(DownloadedUpdate), true); } catch (IOException) { } // Usually not there.
             Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false);
             if (settings.Firewall != "" && AsAdmin("netsh advfirewall firewall delete rule name=\"" + App.Name + "\"")) settings.Firewall = "";
             if (answer == DialogResult.Yes)
@@ -279,6 +300,7 @@ namespace PasteBounce
         public const string SendClipboardCommand = "--send-clipboard";
         public const string QuitCommand = "--quit";
         public const string UninstallCommand = "--uninstall";
+        public const string CheckUpdateCommand = "--check-for-update";
 
         public static string Version { get { return Assembly.GetExecutingAssembly().GetName().Version.ToString(3); } }
 

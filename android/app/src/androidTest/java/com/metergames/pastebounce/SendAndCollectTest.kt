@@ -1,5 +1,6 @@
 package com.metergames.pastebounce
 
+import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -8,6 +9,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
 import android.provider.MediaStore.MediaColumns
+import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
@@ -40,6 +42,7 @@ class SendAndCollectTest {
             askedNotifications = true
             offeredReceive = true
         }
+        Arrivals.takeRecent() // Left over from the test before this one.
     }
 
     @After fun cleanUp() {
@@ -78,6 +81,24 @@ class SendAndCollectTest {
         assertArrayEquals(picture, context.contentResolver.openInputStream(saved.first)!!.use { it.readBytes() })
     }
 
+    /** Opening the app collects quietly, so a tap on "Get from PC" right after it finds an empty list. */
+    @Test fun getFromPcShowsWhatHasJustArrived() {
+        synchronized(pc.waiting) { pc.waiting["0123456789abcdef0123456789abcdee"] = StandInPc.Item("Text", true, "from the PC".toByteArray()) }
+        val main = open(MainActivity::class.java, Intent(context, MainActivity::class.java))
+        waitFor("the PC's list to be empty") { synchronized(pc.waiting) { pc.waiting.isEmpty() } }
+        waitFor("the main screen to say so") { textOf(main, R.id.arrivedTitle) == "Text from Test PC" }
+
+        val sheet = open(TransferActivity::class.java, TransferActivity.forJob(context, TransferService.Job.COLLECT))
+        waitFor("an answer") { textOf(sheet, R.id.title).let { it == "Text from Test PC" || it.startsWith("Nothing") } }
+        assertEquals("Text from Test PC", textOf(sheet, R.id.title))
+
+        // Only once. After that, there really is nothing new.
+        sheet.finish()
+        waitFor("the window to close") { sheet.isDestroyed }
+        val again = open(TransferActivity::class.java, TransferActivity.forJob(context, TransferService.Job.COLLECT))
+        waitFor("the second answer") { textOf(again, R.id.title).startsWith("Nothing") }
+    }
+
     @Test fun nothingIsSentWithTheWrongCode() {
         Prefs(context).code = "WRNG-WRNG-WRNG-WRNG"
         share(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "secret"))
@@ -86,6 +107,19 @@ class SendAndCollectTest {
     }
 
     // ---- Helpers ----
+
+    private fun <T : Activity> open(type: Class<T>, intent: Intent): Activity {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val monitor = instrumentation.addMonitor(type.name, null, false)
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return checkNotNull(instrumentation.waitForMonitorWithTimeout(monitor, 10_000)) { "${type.simpleName} didn't open" }
+    }
+
+    private fun textOf(activity: Activity, id: Int): String {
+        var text = ""
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { text = activity.findViewById<TextView>(id).text.toString() }
+        return text
+    }
 
     private fun share(intent: Intent) = context.startActivity(intent.setClass(context, ShareActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 

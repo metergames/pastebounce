@@ -11,6 +11,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Size
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -18,9 +19,24 @@ import java.util.concurrent.atomic.AtomicInteger
 object Arrivals {
     private const val CHANNEL = "arrived"
     private const val SHORT_TEXT = 120
+    private const val RECENT = 2 * 60_000L
     private val nextId = AtomicInteger((System.currentTimeMillis() / 1000).toInt())
 
+    private var recent = emptyList<Arrived>()
+    private var recentAt = 0L
+
+    /** What came in the last two minutes and hasn't been asked for yet. Each thing is only handed out once. */
+    fun takeRecent(): List<Arrived> = synchronized(this) {
+        val items = if (SystemClock.elapsedRealtime() - recentAt < RECENT) recent else emptyList()
+        recent = emptyList()
+        items
+    }
+
     fun announce(context: Context, pcName: String, items: List<Arrived>) {
+        synchronized(this) {
+            recent = takeRecent() + items
+            recentAt = SystemClock.elapsedRealtime()
+        }
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.channel_arrived), NotificationManager.IMPORTANCE_DEFAULT))
         val id = nextId.incrementAndGet()

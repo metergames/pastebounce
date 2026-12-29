@@ -10,6 +10,7 @@
 import com.metergames.pastebounce.Outcome
 import com.metergames.pastebounce.PcClient
 import com.metergames.pastebounce.PcProblemException
+import com.sun.net.httpserver.HttpServer
 import java.awt.Color
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
@@ -24,11 +25,18 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.io.PrintStream
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.file.Files
+import java.security.KeyPairGenerator
 import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.Signature
+import java.security.interfaces.RSAPublicKey
+import java.util.Base64
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
 import javax.net.ssl.KeyManagerFactory
@@ -100,6 +108,9 @@ private class PcApp(private val exe: String) {
     fun memory(): Long = ProcessBuilder("powershell", "-NoProfile", "-Command", "(Get-Process -Id ${process.pid()}).PrivateMemorySize64")
         .start().inputStream.bufferedReader().readText().trim().toLong() / 1_000_000
 
+    /** For the check that runs in a process of its own. */
+    fun answer(vararg args: String): String = start(*args).run { inputStream.bufferedReader().readText().also { waitFor() } }
+
     fun send(vararg files: File) = launch("--send", *files.map { it.path }.toTypedArray())
 
     fun stop() {
@@ -112,6 +123,36 @@ private class PcApp(private val exe: String) {
         Thread.sleep(1000)
         dir.deleteRecursively()
     }
+}
+
+/** Stands in for the download page on GitHub. */
+private class Shop : AutoCloseable {
+    val files = ConcurrentHashMap<String, ByteArray>()
+    private val keys = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+    private val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
+        createContext("/") { request ->
+            val file = files[request.requestURI.path.removePrefix("/")]
+            request.sendResponseHeaders(if (file == null) 404 else 200, file?.size?.toLong() ?: -1)
+            request.responseBody.use { if (file != null) it.write(file) }
+        }
+        start()
+    }
+    val address = "http://127.0.0.1:${server.address.port}/"
+    val key: String = Base64.getEncoder().encodeToString((keys.public as RSAPublicKey).modulus.toByteArray().dropWhile { it == 0.toByte() }.toByteArray())
+
+    /** The same three lines as .github/sign-update.sh. */
+    fun offer(version: String, program: ByteArray, signedVersion: String = version) {
+        val hash = MessageDigest.getInstance("SHA-256").digest(program).joinToString("") { "%02x".format(it) }
+        val signature = Signature.getInstance("SHA256withRSA").run {
+            initSign(keys.private)
+            update("pastebounce-windows.exe\n$signedVersion\n$hash\n".toByteArray())
+            Base64.getEncoder().encodeToString(sign())
+        }
+        files["update.txt"] = "$version\n$hash\n$signature\n".toByteArray()
+        files["pastebounce-windows.exe"] = program
+    }
+
+    override fun close() = server.stop(0)
 }
 
 /** Sits between the two, like someone on the same Wi-Fi with a packet capture running. */
@@ -440,6 +481,28 @@ private fun run(pc: PcApp, work: File) {
                 plain.contains("MARKER")
             }
         }
+    }
+
+    println("\nUpdates")
+    Shop().use { shop ->
+        val waiting = File(pc.dir, "update/pastebounce-windows.exe")
+        fun look() = pc.answer("--check-for-update", shop.address, shop.key)
+        check("nothing has been published yet", "No version has been published yet.") { look() }
+        shop.offer("0.0.1", "same".toByteArray())
+        check("the same version", "latest") { look() }
+        shop.offer("9.0.0", "newer".toByteArray())
+        check("a newer version is downloaded", "ready 9.0.0, newer") { look() + ", " + waiting.readText() }
+        shop.files["pastebounce-windows.exe"] = "other".toByteArray()
+        waiting.delete()
+        check("a damaged one is not", "The download was damaged. Try again later., not kept") { look() + if (waiting.exists()) ", kept" else ", not kept" }
+        shop.offer("9.0.1", "newer".toByteArray(), signedVersion = "0.0.1")
+        check("a wrong signature is refused", "The update isn't signed by PasteBounce, so it was ignored.") { look() }
+        shop.offer("9.0.2", "newer".toByteArray())
+        check("a signature from someone else is refused", "The update isn't signed by PasteBounce, so it was ignored.") {
+            Shop().use { other -> pc.answer("--check-for-update", shop.address, other.key) }
+        }
+        shop.offer("0.0.1", "same".toByteArray())
+        check("what is left over is cleared away", "latest, gone") { look() + if (waiting.exists()) ", still there" else ", gone" }
     }
 
     println("\nStaying available")

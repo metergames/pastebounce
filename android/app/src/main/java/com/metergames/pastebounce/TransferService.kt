@@ -99,7 +99,9 @@ class TransferService : Service() {
                     sent = true
                     report(sentMessage(pc.pcName, outcome, items, text != null))
                 }
-                val got = Collector(this).collect(pc) { if (sent) notifications.notify(NOTIFICATION, notification(it)) else report(it) }
+                var got = Collector(this).collect(pc) { if (sent) notifications.notify(NOTIFICATION, notification(it)) else report(it) }
+                // Opening the app has often collected it a moment before the tap. Then "nothing is waiting" would be wrong.
+                if (job == Job.COLLECT) got = Collected(Arrivals.takeRecent(), got.problem, got.revision)
                 if (!sent) report(collectedMessage(job, pc.pcName, got))
             }
         } catch (e: Exception) {
@@ -191,6 +193,7 @@ class TransferService : Service() {
             listOfNotNull(Arrivals.where(this, got.items), got.problem).joinToString("\n"),
             1000,
             done = true,
+            arrived = true,
             open = Arrivals.opener(this, got.items)
         )
         got.problem != null -> Progress(getString(R.string.not_collected), got.problem, done = true, failed = true)

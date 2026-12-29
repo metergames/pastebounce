@@ -23,7 +23,7 @@ import javax.net.ssl.X509TrustManager
 class WrongCodeException : IOException("The PC refused the pairing code. Check it in Connection settings.")
 
 class NotPasteBounceException :
-    IOException("Something answered at that address, but not as your PC. Check the address and port, and the network chosen in PasteBounce on the PC.")
+    IOException("Something answered at that address, but not as your PC. Check the address and port, and the connection chosen in PasteBounce on the PC.")
 
 class OtherVersionException : IOException("The versions don't match. Update PasteBounce on your phone and on your PC.")
 

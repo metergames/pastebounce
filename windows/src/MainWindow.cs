@@ -27,6 +27,8 @@ namespace PasteBounce
         private WaitingList _list;
         private Button _remove;
         private Label _hint;
+        private Control _choose;
+        private Control _details;
         private TextBox _address;
         private TextBox _port;
         private TextBox _code;
@@ -34,6 +36,10 @@ namespace PasteBounce
         private TextBox _folder;
         private ComboBox _network;
         private CheckBox _autoCopy;
+        private ComboBox _updateEvery;
+        private CheckBox _updateInstall;
+        private Label _updateStatus;
+        private Button _updateNow;
         private bool _refreshing;
 
         public MainWindow(TrayApp app)
@@ -58,7 +64,7 @@ namespace PasteBounce
             Padding = new Padding(18, 14, 18, 14);
 
             _bannerText = new Label { AutoSize = true, Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(10, 9, 6, 9) };
-            _bannerButton = MakeButton("Allow", delegate { _app.AskForFirewall(); });
+            _bannerButton = MakeButton("Allow", delegate { _app.AllowThroughFirewall(); });
             _bannerButton.Margin = new Padding(3, 5, 8, 5);
             _banner = Grid(2);
             _banner.BackColor = Color.FromArgb(0xFF, 0xF3, 0xD6);
@@ -170,14 +176,56 @@ namespace PasteBounce
 
         private Control SetupPage()
         {
+            _choose = ChoosePage();
+            _details = DetailsPage();
+            var page = new Panel();
+            foreach (Control part in new[] { _choose, _details })
+            {
+                part.Dock = DockStyle.Fill;
+                part.Visible = false;
+                page.Controls.Add(part);
+            }
+            return page;
+        }
+
+        /// <summary>Only the first time. Nothing listens and nothing is allowed until the user has decided this.</summary>
+        private Control ChoosePage()
+        {
+            TableLayoutPanel grid = Form3();
+            Heading(grid, "How should your phone connect to this PC?");
+            TextBox port = PortBox();
+            port.Text = _settings.Port.ToString();
+            Row(grid, "Port (TCP)", port, null);
+            ComboBox network = NetworkBox();
+            FillNetworks(network, _settings.Network);
+            Row(grid, "Connection", network, null);
+            Note(grid, "Any free port works. Automatic uses every connection of this PC, and keeps working when a VPN goes on or off. You can change both later.");
+
+            Action next = () =>
+            {
+                int number;
+                if (!TryPort(port, out number)) return;
+                string problem = _app.FinishSetup(number, ((Choice)network.SelectedItem).Id);
+                if (problem != null) { Say(problem); port.Focus(); return; }
+                RefreshAll();
+            };
+            port.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; next(); } };
+            Button go = MakeButton("Continue", delegate { next(); });
+            go.Margin = new Padding(3, 12, 3, 6);
+            Wide(grid, go);
+            Note(grid, "Windows then asks for permission once, so its firewall lets your phone in.");
+            return Scrolling(grid);
+        }
+
+        private Control DetailsPage()
+        {
             TableLayoutPanel grid = Form3();
             Heading(grid, "Type these into " + App.Name + " on your phone");
             _address = ReadOnlyBox("PC address");
             _address.Font = new Font("Consolas", 12f);
             Row(grid, "PC address", _address, null);
 
-            _port = new TextBox { MinimumSize = new Size(80, 0), Anchor = AnchorStyles.Left, MaxLength = 5, AccessibleName = "Port" };
-            _port.KeyPress += (s, e) => { if (!char.IsDigit(e.KeyChar) && !char.IsControl(e.KeyChar)) e.Handled = true; };
+            _port = PortBox();
             _port.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; ChangePort(); } };
             Row(grid, "Port (TCP)", _port, MakeButton("Change", delegate { ChangePort(); }));
 
@@ -214,7 +262,7 @@ namespace PasteBounce
                 }
             }));
 
-            _network = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Anchor = AnchorStyles.Left | AnchorStyles.Right, AccessibleName = "Network" };
+            _network = NetworkBox();
             _network.SelectedIndexChanged += delegate
             {
                 if (_refreshing) return;
@@ -222,8 +270,8 @@ namespace PasteBounce
                 _settings.Save();
                 RefreshAll();
             };
-            Row(grid, "Network", _network, null);
-            Note(grid, "Automatic works with a VPN on this PC on or off. Pick a connection only to let phones in through that one and no other.");
+            Row(grid, "Connection", _network, null);
+            Note(grid, "Automatic works with a VPN on this PC on or off. Pick one only to let phones in through that connection and no other.");
 
             TextBox keys = ReadOnlyBox("Shortcut for sending the clipboard");
             keys.TabStop = true;
@@ -250,12 +298,33 @@ namespace PasteBounce
             Wide(grid, start);
             Note(grid, "Closing this window keeps " + App.Name + " running next to the clock.");
 
+            Heading(grid, "Updates").Margin = new Padding(0, 16, 0, 6);
+            _updateNow = MakeButton("Check now", delegate { if (_app.Updates.Ready != null) _app.Updates.Install(); else _app.Updates.Check(true); });
+            Row(grid, "This version", new Label { Text = App.Version, AutoSize = true, Anchor = AnchorStyles.Left }, _updateNow);
+            _updateEvery = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Anchor = AnchorStyles.Left | AnchorStyles.Right, AccessibleName = "Check for updates" };
+            foreach (int hours in Updates.Choices)
+                _updateEvery.Items.Add(hours == 0 ? "Only when I click Check now" : hours == 168 ? "Every week" : hours == 24 ? "Every day" : "Every " + hours + " hours");
+            _updateEvery.SelectedIndexChanged += delegate { if (!_refreshing) SaveUpdates(); };
+            Row(grid, "Check", _updateEvery, null);
+            _updateInstall = new CheckBox { Text = "Install updates automatically", AutoSize = true };
+            _updateInstall.CheckedChanged += delegate { if (!_refreshing) SaveUpdates(); };
+            Wide(grid, _updateInstall);
+            _updateStatus = Note(grid, "");
+
             var links = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 14, 0, 0) };
-            links.Controls.Add(new Label { Text = "Version " + App.Version, AutoSize = true, ForeColor = Muted, Margin = new Padding(3, 0, 12, 0) });
             links.Controls.Add(Link("Website and help", delegate { TrayApp.Open(App.Website); }));
             links.Controls.Add(Link("Remove from this PC...", delegate { TrayApp.Open(Application.ExecutablePath, App.UninstallCommand); }));
             Wide(grid, links);
             return Scrolling(grid);
+        }
+
+        private void SaveUpdates()
+        {
+            _settings.UpdateEvery = Updates.Choices[_updateEvery.SelectedIndex];
+            _settings.UpdateInstall = _updateInstall.Checked;
+            _settings.Save();
+            _app.Updates.Schedule();
+            RefreshAll();
         }
 
         // ---- Keeping it up to date ----
@@ -275,7 +344,9 @@ namespace PasteBounce
                 bool firewall = Install.FirewallIsReady(_settings);
                 _bannerText.Text = _app.ListenProblem ?? "Windows Firewall doesn't let your phone in yet.";
                 _bannerButton.Visible = _app.ListenProblem == null;
-                _banner.Visible = _app.ListenProblem != null || !firewall;
+                _banner.Visible = _app.ListenProblem != null || (!firewall && !_settings.NeedsSetup);
+                _choose.Visible = _settings.NeedsSetup;
+                _details.Visible = !_settings.NeedsSetup;
 
                 WaitingItem[] items = _app.Outbox.Snapshot();
                 RefreshList(items);
@@ -288,8 +359,9 @@ namespace PasteBounce
                 _code.Text = _settings.Code;
                 _folder.Text = _settings.Folder;
                 _autoCopy.Checked = _settings.AutoCopy;
-                RefreshNetworks();
+                if (!_network.DroppedDown) FillNetworks(_network, _settings.Network);
                 RefreshPhones();
+                RefreshUpdates();
             }
             finally { _refreshing = false; }
         }
@@ -317,15 +389,25 @@ namespace PasteBounce
             _remove.Enabled = _list.SelectedItems.Count > 0;
         }
 
-        private void RefreshNetworks()
+        private static void FillNetworks(ComboBox box, string chosen)
         {
             var choices = new List<Choice> { new Choice { Id = "", Text = "Automatic" } };
             choices.AddRange(Network.All().Select(n => new Choice { Id = n.Id, Text = n.ToString() }));
-            if (choices.All(c => c.Id != _settings.Network)) choices.Add(new Choice { Id = _settings.Network, Text = "The one you picked isn't connected" });
-            if (_network.DroppedDown) return;
-            _network.Items.Clear();
-            _network.Items.AddRange(choices.ToArray());
-            _network.SelectedItem = choices.First(c => c.Id == _settings.Network);
+            if (choices.All(c => c.Id != chosen)) choices.Add(new Choice { Id = chosen, Text = "The one you picked isn't connected" });
+            box.Items.Clear();
+            box.Items.AddRange(choices.ToArray());
+            box.SelectedItem = choices.First(c => c.Id == chosen);
+        }
+
+        private void RefreshUpdates()
+        {
+            Updates updates = _app.Updates;
+            if (updates == null) return; // The app is still starting.
+            _updateEvery.SelectedIndex = Array.IndexOf(Updates.Choices, _settings.UpdateEvery);
+            _updateInstall.Checked = _settings.UpdateInstall;
+            _updateStatus.Text = updates.Status;
+            _updateNow.Text = updates.Ready != null ? "Install now" : "Check now";
+            _updateNow.Enabled = !updates.Checking;
         }
 
         private void RefreshPhones()
@@ -351,11 +433,16 @@ namespace PasteBounce
         private void ChangePort()
         {
             int port;
-            if (!int.TryParse(_port.Text, out port) || !Settings.IsPort(port)) { Say("Type a port between 1 and 65535."); return; }
+            if (!TryPort(_port, out port)) return;
             if (port == _settings.Port && _app.ListenProblem == null) return;
             string problem = _app.ChangePort(port);
-            if (problem == null) Say("Now listening on port " + port + ". Type it into your phone too.");
-            else Say(problem);
+            if (problem != null) Say(problem);
+            else
+            {
+                bool allowed = Install.FirewallIsReady(_settings);
+                Say("Port " + port + " it is. Type it into your phone too." + (allowed ? "" : "\n\nWindows now asks for permission, so its firewall lets your phone in there."));
+                if (!allowed) _app.AllowThroughFirewall();
+            }
             ActiveControl = null;
             RefreshAll();
         }
@@ -445,6 +532,26 @@ namespace PasteBounce
             grid.SetColumnSpan(control, 3);
         }
 
+        private static TextBox PortBox()
+        {
+            var box = new TextBox { MinimumSize = new Size(80, 0), Anchor = AnchorStyles.Left, MaxLength = 5, AccessibleName = "Port" };
+            box.KeyPress += (s, e) => { if (!char.IsDigit(e.KeyChar) && !char.IsControl(e.KeyChar)) e.Handled = true; };
+            return box;
+        }
+
+        private bool TryPort(TextBox box, out int port)
+        {
+            if (int.TryParse(box.Text, out port) && Settings.IsPort(port)) return true;
+            Say("Type a port between 1 and 65535.");
+            box.Focus();
+            return false;
+        }
+
+        private static ComboBox NetworkBox()
+        {
+            return new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Anchor = AnchorStyles.Left | AnchorStyles.Right, AccessibleName = "Connection" };
+        }
+
         private static Label Heading(TableLayoutPanel grid, string text)
         {
             var label = new Label { Text = text, AutoSize = true, Font = new Font("Segoe UI Semibold", 12f), Margin = new Padding(0, 0, 0, 8) };
@@ -452,9 +559,11 @@ namespace PasteBounce
             return label;
         }
 
-        private static void Note(TableLayoutPanel grid, string text)
+        private static Label Note(TableLayoutPanel grid, string text)
         {
-            Wide(grid, new Label { Text = text, AutoSize = true, ForeColor = Muted, Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(3, 4, 3, 6) });
+            var label = new Label { Text = text, AutoSize = true, ForeColor = Muted, Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(3, 4, 3, 6) };
+            Wide(grid, label);
+            return label;
         }
 
         /// <summary>Text that can be selected and copied, but not changed.</summary>

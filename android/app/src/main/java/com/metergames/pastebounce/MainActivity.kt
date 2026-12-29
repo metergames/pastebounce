@@ -44,6 +44,8 @@ class MainActivity : Activity() {
         onTap(R.id.help) { browse(getString(R.string.website)) }
         onTap(R.id.privacy) { browse(getString(R.string.privacy_page)) }
         onTap(R.id.source) { browse(getString(R.string.source_page)) }
+        onTap(R.id.version) { browse(if (cameFromGooglePlay()) PLAY_PAGE + packageName else getString(R.string.releases_page)) }
+        text(R.id.version, getString(R.string.version, packageManager.getPackageInfo(packageName, 0).versionName))
         onTap(R.id.connectionToggle) {
             showConnection = !showConnection
             refresh()
@@ -54,7 +56,7 @@ class MainActivity : Activity() {
             refresh()
             if (showAway) scrollTo(it)
         }
-        onTap(R.id.getOpenVpn) { browse("https://play.google.com/store/apps/details?id=" + VpnControl.PACKAGE) }
+        onTap(R.id.getOpenVpn) { browse(PLAY_PAGE + VpnControl.PACKAGE) }
         onTap(R.id.vpnProfile) { setUpVpn() }
         onTap(R.id.save) { if (save()) startActivity(TransferActivity.forJob(this, Job.TEST)) }
 
@@ -81,12 +83,17 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        Transfers.forget(Transfers.QUIET) // What arrived last time is old news.
+        show(R.id.arrived, false)
         if (prefs.isSetUp) {
             // Collects what is waiting, if the PC can be reached right now. Never turns on the VPN.
             if (prefs.pcName.isNotEmpty() && Connector(this).couldReachPc) TransferService.start(this, Transfers.QUIET, Job.LOOK)
             ReceiveService.sync(this)
         }
-        Transfers.watch(Transfers.QUIET) { refresh() }
+        Transfers.watch(Transfers.QUIET) {
+            showArrived(it)
+            refresh()
+        }
     }
 
     override fun onStop() {
@@ -144,6 +151,17 @@ class MainActivity : Activity() {
         check(R.id.vpnOffSwitch, prefs.vpnOffAfter)
         check(R.id.vpnAlwaysSwitch, prefs.alwaysSwitchVpn)
         updating = false
+    }
+
+    private fun showArrived(p: Progress) {
+        show(R.id.arrived, p.arrived)
+        if (!p.arrived) return
+        text(R.id.arrivedTitle, p.title)
+        text(R.id.arrivedDetail, p.detail)
+        val card = findViewById<View>(R.id.arrived)
+        card.setOnClickListener { runCatching { startActivity(p.open) } }
+        card.isClickable = p.open != null
+        card.isFocusable = p.open != null
     }
 
     private fun save(): Boolean {
@@ -297,11 +315,23 @@ class MainActivity : Activity() {
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 
+    /** Google Play updates its own copies. Everyone else gets theirs from GitHub. */
+    @Suppress("DEPRECATION")
+    private fun cameFromGooglePlay(): Boolean {
+        val installer = if (Build.VERSION.SDK_INT >= 30) {
+            packageManager.getInstallSourceInfo(packageName).installingPackageName
+        } else {
+            packageManager.getInstallerPackageName(packageName)
+        }
+        return installer == "com.android.vending"
+    }
+
     private fun browse(address: String) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address))) }.onFailure { toast(address) }
     }
 
     private companion object {
+        const val PLAY_PAGE = "https://play.google.com/store/apps/details?id="
         const val PICK = 1
         const val VPN_APPROVAL = 2
     }

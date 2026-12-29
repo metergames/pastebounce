@@ -3,6 +3,7 @@ using System.Collections.Specialized;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace PasteBounce
@@ -38,37 +39,65 @@ namespace PasteBounce
             string ext = Path.GetExtension(path).ToLowerInvariant();
             if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".bmp") return false;
 
-            Bitmap picture = null;
+            var data = new DataObject();
             try
             {
-                byte[] bytes = File.ReadAllBytes(path);
-                using (var ms = new MemoryStream(bytes))
-                using (var decoded = Image.FromStream(ms))
+                bool isPng;
+                using (Stream file = File.OpenRead(path))
+                using (Image picture = Image.FromStream(file, false, false))
                 {
-                    Straighten(decoded);
-                    picture = new Bitmap(decoded.Width, decoded.Height, PixelFormat.Format24bppRgb);
-                    using (Graphics g = Graphics.FromImage(picture))
-                    {
-                        g.Clear(Color.White);
-                        g.DrawImage(decoded, new Rectangle(0, 0, decoded.Width, decoded.Height),
-                            0, 0, decoded.Width, decoded.Height, GraphicsUnit.Pixel);
-                    }
+                    isPng = picture.RawFormat.Guid == ImageFormat.Png.Guid;
+                    Straighten(picture);
+                    data.SetData(DataFormats.Dib, false, new MemoryStream(Pixels(picture)));
                 }
-                var data = new DataObject();
-                data.SetData(DataFormats.Bitmap, true, picture);
                 // Browsers and Electron apps prefer the untouched PNG when it is there.
-                if (ext == ".png") data.SetData("PNG", false, new MemoryStream(bytes));
-                Set(data);
-                return true;
+                if (isPng) data.SetData("PNG", false, new MemoryStream(File.ReadAllBytes(path)));
             }
-            catch (System.Runtime.InteropServices.ExternalException e) { Log.Write("Clipboard: " + e.Message); throw; }
             catch (Exception e)
             {
                 // Not a picture Windows can decode. Fall back to copying the file.
                 Log.Write("Couldn't read " + Path.GetFileName(path) + " as a picture: " + e.Message);
                 return false;
             }
-            finally { if (picture != null) picture.Dispose(); }
+            Set(data);
+            return true;
+        }
+
+        /// <summary>
+        /// The plain format that every Windows program can paste (CF_DIB). Windows keeps its own copy of it. A Bitmap
+        /// object would stay in this app's memory for as long as the picture is on the clipboard.
+        /// </summary>
+        private static byte[] Pixels(Image picture)
+        {
+            const int header = 40, pixelsPerMeter = 3780; // 96 dpi, like a screenshot.
+            int width = picture.Width, height = picture.Height, row = (width * 3 + 3) & ~3;
+            var dib = new byte[checked(header + row * height)];
+            using (var start = new BinaryWriter(new MemoryStream(dib)))
+            {
+                start.Write(header);
+                start.Write(width);
+                start.Write(height);
+                start.Write((short)1);
+                start.Write((short)24);
+                start.Write(0); // Not compressed.
+                start.Write(row * height);
+                start.Write(pixelsPerMeter);
+                start.Write(pixelsPerMeter);
+            }
+            GCHandle pin = GCHandle.Alloc(dib, GCHandleType.Pinned);
+            try
+            {
+                // Drawn straight into place. The rows go from the bottom up, so the top one is the last.
+                IntPtr top = pin.AddrOfPinnedObject() + header + row * (height - 1);
+                using (var target = new Bitmap(width, height, -row, PixelFormat.Format24bppRgb, top))
+                using (Graphics g = Graphics.FromImage(target))
+                {
+                    g.Clear(Color.White);
+                    g.DrawImage(picture, new Rectangle(0, 0, width, height), 0, 0, width, height, GraphicsUnit.Pixel);
+                }
+            }
+            finally { pin.Free(); }
+            return dib;
         }
 
         /// <summary>Phone photos are often stored sideways with a "rotate me" tag.</summary>

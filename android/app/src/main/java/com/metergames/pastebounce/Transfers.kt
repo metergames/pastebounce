@@ -15,6 +15,8 @@ data class Progress(
     val failed: Boolean = false,
     /** Another VPN is on. Only the person holding the phone can say whether to replace it. */
     val askToSwitchVpn: Boolean = false,
+    /** Something came from the PC. */
+    val arrived: Boolean = false,
     /** Opens what arrived. */
     val open: Intent? = null
 )
@@ -37,6 +39,11 @@ object Transfers {
 
     fun unwatch(id: Long) = synchronized(this) {
         watchers.remove(id)
+        Unit
+    }
+
+    fun forget(id: Long) = synchronized(this) {
+        latest.remove(id)
         Unit
     }
 

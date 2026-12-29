@@ -32,6 +32,7 @@ namespace PasteBounce
 
         public readonly Settings Settings = Settings.Load();
         public readonly Outbox Outbox;
+        public readonly Updates Updates;
         public readonly Icon AppIcon;
         /// <summary>Why no phone can connect, or null when all is well.</summary>
         public string ListenProblem { get; private set; }
@@ -61,16 +62,13 @@ namespace PasteBounce
             _tray.DoubleClick += delegate { ShowWindow(); };
             _tray.BalloonTipClicked += delegate { if (_balloonClicked != null) _balloonClicked(); };
 
-            // The rule has to exist before listening starts, or Windows asks its own firewall question.
-            if (order.Command != App.StartupCommand && !Install.FirewallIsReady(Settings)) AskForFirewall();
-
             try { _server = new Server(Settings, Outbox, Deliver); }
             catch (CryptographicException e)
             {
                 Log.Write("No encryption key: " + e);
                 ListenProblem = "Windows couldn't make an encryption key, so phones can't connect. " + e.Message;
             }
-            if (_server != null) ListenProblem = Listen(Settings.Port);
+            if (_server != null && !Settings.NeedsSetup) ListenProblem = Listen(Settings.Port);
 
             _tidy.Tick += delegate { Tidy(); };
             Outbox.Changed += () => Later(RefreshWindow);
@@ -83,8 +81,12 @@ namespace PasteBounce
             if (!SetShortcut(Settings.ShortcutKeys)) Log.Write("The keyboard shortcut is used by another program.");
             Pipe.Listen(words => (string)_ui.Invoke((Func<string>)(() => Handle(Order.From(words)))));
 
-            if (Settings.FirstRun || order.Command == "" || (ListenProblem != null && order.Command != App.StartupCommand)) ShowWindow();
-            else if (order.Command == App.StartupCommand && ListenProblem != null) Tell("Phones can't connect", ListenProblem, ShowWindow);
+            Updates = new Updates(this);
+
+            bool quietly = order.Command == App.StartupCommand;
+            if (order.Command == "" || (!quietly && (Settings.NeedsSetup || ListenProblem != null))) ShowWindow();
+            else if (Settings.NeedsSetup) Tell("Almost ready", "Choose how your phone connects.", ShowWindow);
+            else if (ListenProblem != null) Tell("Phones can't connect", ListenProblem, ShowWindow);
             if (order.Command != "") Handle(order);
         }
 
@@ -115,15 +117,15 @@ namespace PasteBounce
             }
         }
 
-        private void Later(Action action)
+        public void Later(Action action)
         {
             try { _ui.BeginInvoke(action); }
             catch (InvalidOperationException) { } // Quitting.
         }
 
         /// <summary>
-        /// A picture takes up to 100 MB for a moment, and .NET only clears that away when it needs more memory. An app
-        /// that waits never does, so this asks for it: once, a few seconds after the last picture.
+        /// A photo can take 100 MB for a moment, and .NET only clears that away when it needs more memory. An app that
+        /// waits never does, so this asks for it: once, a few seconds after the last picture or after closing the window.
         /// </summary>
         private void TidySoon()
         {
@@ -327,6 +329,22 @@ namespace PasteBounce
             return true;
         }
 
+        /// <summary>
+        /// What the user chose the first time. Listening starts after the firewall question, or Windows would ask one of
+        /// its own. Returns what went wrong, or null.
+        /// </summary>
+        public string FinishSetup(int port, string network)
+        {
+            if (Network.IsTaken(port)) return Taken(port);
+            Settings.Port = port;
+            Settings.Network = network;
+            Settings.NeedsSetup = false;
+            Settings.Save();
+            if (!Install.FirewallIsReady(Settings)) Install.AllowThroughFirewall(Settings);
+            ListenProblem = Listen(port);
+            return null;
+        }
+
         /// <summary>Returns what went wrong, or null.</summary>
         public string ChangePort(int port)
         {
@@ -335,7 +353,6 @@ namespace PasteBounce
             ListenProblem = null;
             Settings.Port = port;
             Settings.Save();
-            if (!Install.FirewallIsReady(Settings)) AskForFirewall();
             return null;
         }
 
@@ -346,16 +363,17 @@ namespace PasteBounce
             catch (SocketException e)
             {
                 Log.Write("Port " + port + ": " + e.Message);
-                return "Port " + port + " is already used by another program. Choose another one, such as " + (port < 65000 ? port + 1 : Settings.DefaultPort) + ".";
+                return Taken(port);
             }
         }
 
-        public void AskForFirewall()
+        private static string Taken(int port) { return "Port " + port + " is already used by another program. Choose another one."; }
+
+        /// <summary>The window shows a reminder for as long as the rule is missing.</summary>
+        public void AllowThroughFirewall()
         {
-            if (MessageBox.Show("Your phone needs to get through Windows Firewall on TCP port " + Settings.Port + ". Only addresses from your home network or a VPN are let in."
-                    + "\n\nWindows will ask for permission next.", App.Name, MessageBoxButtons.OKCancel, MessageBoxIcon.Information) == DialogResult.OK)
-                Install.AllowThroughFirewall(Settings);
-            RefreshWindow(); // The window shows a reminder for as long as the rule is missing.
+            Install.AllowThroughFirewall(Settings);
+            RefreshWindow();
         }
 
         public void NewCode()
@@ -370,6 +388,21 @@ namespace PasteBounce
             Outbox.ReleaseFrom(phone.Id);
         }
 
+        /// <summary>
+        /// Whether closing for an update would go unnoticed: no window, no transfer, and no text that is still waiting,
+        /// because text is only kept in memory.
+        /// </summary>
+        public bool IsQuiet
+        {
+            get
+            {
+                return _window == null && _undecided.Count == 0 && (_server == null || _server.IsQuiet)
+                    && Outbox.Snapshot().All(i => i.Text == null || i.Delivered);
+            }
+        }
+
+        public void TellAboutUpdate(string version) { Tell("Version " + version + " is ready", "Click to install it.", ShowWindow); }
+
         // ---- Window and notifications ----
 
         private void ShowWindow()
@@ -377,14 +410,14 @@ namespace PasteBounce
             if (_window == null)
             {
                 _window = new MainWindow(this);
-                _window.FormClosed += delegate { _window = null; };
+                _window.FormClosed += delegate { _window = null; TidySoon(); };
             }
             _window.Show();
             if (_window.WindowState == FormWindowState.Minimized) _window.WindowState = FormWindowState.Normal;
             _window.Activate();
         }
 
-        private void RefreshWindow() { if (_window != null) _window.RefreshAll(); }
+        public void RefreshWindow() { if (_window != null) _window.RefreshAll(); }
 
         private void Tell(string title, string body, Action clicked)
         {

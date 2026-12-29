@@ -42,7 +42,15 @@ namespace PasteBounce
         /// <summary>The exe and port that the firewall rule was made for.</summary>
         public string Firewall = "";
         public string KeyName = "";
-        public bool FirstRun;
+        /// <summary>The port and connection haven't been chosen yet, so nothing listens.</summary>
+        public bool NeedsSetup;
+        /// <summary>Hours between two checks for a new version. 0 means only when asked.</summary>
+        public int UpdateEvery = 24;
+        /// <summary>Whether a new version is also installed, or only announced.</summary>
+        public bool UpdateInstall = true;
+        public DateTime UpdateChecked = DateTime.MinValue;
+        /// <summary>Another place and key for updates. Only for test runs.</summary>
+        public string UpdateFrom = "", UpdateKey = "";
         /// <summary>Raised on a network thread when a phone connects for the first time.</summary>
         public event Action<Phone> PhoneAdded;
 
@@ -74,7 +82,7 @@ namespace PasteBounce
                     if (eq > 0) s.Read(line.Substring(0, eq).Trim().ToLowerInvariant(), line.Substring(eq + 1).Trim());
                 }
             }
-            else s.FirstRun = true;
+            else s.NeedsSetup = true;
 
             if (Protocol.NormalizeCode(s.Code).Length < 16) s.Code = NewCode();
             if (s.Folder == "") s.Folder = Path.Combine(DownloadsFolder(), App.Name);
@@ -87,6 +95,8 @@ namespace PasteBounce
             int port;
             Guid id;
             Keys keys;
+            int hours;
+            long ticks;
             switch (key)
             {
                 case "port": if (int.TryParse(value, out port) && IsPort(port)) Port = port; break;
@@ -97,6 +107,12 @@ namespace PasteBounce
                 case "shortcut": if (Enum.TryParse(value, out keys)) ShortcutKeys = keys; break;
                 case "firewall": Firewall = value; break;
                 case "key": KeyName = value; break;
+                case "setup": NeedsSetup = value == "0"; break;
+                case "updateevery": if (int.TryParse(value, out hours) && Array.IndexOf(Updates.Choices, hours) >= 0) UpdateEvery = hours; break;
+                case "updateinstall": UpdateInstall = value != "0"; break;
+                case "updatechecked": if (long.TryParse(value, out ticks) && ticks > 0 && ticks <= DateTime.UtcNow.Ticks) UpdateChecked = new DateTime(ticks, DateTimeKind.Utc); break;
+                case "updatefrom": UpdateFrom = value; break;
+                case "updatekey": UpdateKey = value; break;
                 case "phone":
                     int cut = value.IndexOf('|');
                     if (cut > 0 && Guid.TryParse(value.Substring(0, cut), out id)) _phones.Add(new Phone { Id = id, Name = value.Substring(cut + 1) });
@@ -118,6 +134,12 @@ namespace PasteBounce
                 line("shortcut", ShortcutKeys.ToString());
                 line("firewall", Firewall);
                 line("key", KeyName);
+                line("setup", NeedsSetup ? "0" : "1");
+                line("updateevery", UpdateEvery.ToString());
+                line("updateinstall", UpdateInstall ? "1" : "0");
+                line("updatechecked", UpdateChecked.Ticks.ToString());
+                if (UpdateFrom != "") line("updatefrom", UpdateFrom);
+                if (UpdateKey != "") line("updatekey", UpdateKey);
                 foreach (Phone p in _phones) line("phone", p.Id.ToString("N") + "|" + p.Name);
                 WriteSafely(_file, sb.ToString());
             }

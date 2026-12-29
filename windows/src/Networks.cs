@@ -64,6 +64,13 @@ namespace PasteBounce
             return best.SelectMany(n => n.Addresses).ToArray();
         }
 
+        /// <summary>Asked before Windows is, so that nobody allows a port in the firewall that can't be used.</summary>
+        public static bool IsTaken(int port)
+        {
+            try { return IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(l => l.Port == port); }
+            catch (NetworkInformationException) { return false; }
+        }
+
         /// <summary>Whether a phone may come in through this address of the PC.</summary>
         public static bool Accepts(string chosen, IPAddress local)
         {
