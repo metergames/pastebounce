@@ -27,7 +27,7 @@ An item leaves the list only after the phone has said that it's saved. Every ite
 
 - **Encryption:** TLS 1.2 or 1.3, always. There is no unencrypted mode.
 - **The PC's certificate** is made on the PC the first time it runs. Its private key stays in the Windows key store and can't be exported.
-- **The pairing code** has 16 random characters (80 bits). You type it into the phone once. It never crosses the network.
+- **The pairing code** has 16 random characters (79 bits). You type it into the phone once. It never crosses the network.
 - **Why nobody can sit in the middle:** no authority vouches for the PC's certificate, so the certificate alone proves nothing. Both sides therefore prove that they know the code with an HMAC-SHA256 that also covers the certificate's fingerprint. Someone in the middle has to use a different certificate, so the proofs don't match and both sides hang up before any file is sent.
 - **The phone can't browse your PC.** It can only ask for items on the list, by their random ID. No request contains a path.
 - **File names from the network** are cleaned on both sides, so they can't choose a folder or hide what kind of file it is. Received files are never opened by themselves.

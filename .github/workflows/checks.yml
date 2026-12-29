@@ -6,13 +6,14 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
 
 # Pull requests can contain anyone's code, so nothing here may write to the repo or see a secret.
 permissions:
   contents: read
 
 concurrency:
-  group: checks-${{ github.ref }}
+  group: checks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
