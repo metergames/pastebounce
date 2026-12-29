@@ -93,6 +93,7 @@ namespace PasteBounce
 
             ResumeLayout(false);
             PerformLayout();
+            Height = Math.Min(Height, Screen.PrimaryScreen.WorkingArea.Height); // On a small laptop, the pages scroll.
 
             RefreshAll();
             NetworkChange.NetworkAddressChanged += OnNetworkChanged;
