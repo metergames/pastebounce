@@ -39,15 +39,18 @@ namespace PasteBounce
             if (Settings.IsTest || IsInstalledCopy) return false;
             try
             {
-                bool older = File.Exists(InstalledExe) && VersionOf(InstalledExe) > VersionOf(Application.ExecutablePath);
+                bool isNew = !File.Exists(InstalledExe);
+                bool older = !isNew && VersionOf(InstalledExe) > VersionOf(Application.ExecutablePath);
                 byte[] self = File.ReadAllBytes(Application.ExecutablePath);
-                if (!older && !(File.Exists(InstalledExe) && File.ReadAllBytes(InstalledExe).SequenceEqual(self)))
+                if (isNew || !older && !File.ReadAllBytes(InstalledExe).SequenceEqual(self))
                 {
                     if (!CloseRunningCopy()) return false;
                     Directory.CreateDirectory(Folder);
                     File.WriteAllBytes(InstalledExe, self);
                     Register();
+                    if (isNew) SetStartsWithWindows(true); // Shown in Settings, so it can be turned off right away.
                 }
+                else if (!older && !IsRegistered) Register();
                 Process.Start(new ProcessStartInfo(InstalledExe, Quote(args)) { UseShellExecute = false });
                 return true;
             }
@@ -83,6 +86,8 @@ namespace PasteBounce
             Thread.Sleep(300); // Windows lets go of the exe a moment after the program ends.
             return true;
         }
+
+        private static bool IsRegistered { get { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(UninstallKey)) return k != null; } }
 
         /// <summary>Settings > Apps > Installed apps, and Send to in Explorer.</summary>
         private static void Register()
@@ -128,7 +133,7 @@ namespace PasteBounce
             }
         }
 
-        /// <summary>Only called on first run and when the user ticks or clears the box. A choice made in Windows is never undone.</summary>
+        /// <summary>Only called when the app is installed and when the user ticks or clears the box. A choice made in Windows is never undone.</summary>
         public static void SetStartsWithWindows(bool on)
         {
             if (Settings.IsTest) return;
@@ -138,7 +143,7 @@ namespace PasteBounce
                 using (RegistryKey approved = Registry.CurrentUser.OpenSubKey(ApprovedKey, true))
                 {
                     if (approved != null) approved.DeleteValue(App.Name, false);
-                    if (on) run.SetValue(App.Name, "\"" + Application.ExecutablePath + "\" " + App.StartupCommand);
+                    if (on) run.SetValue(App.Name, "\"" + InstalledExe + "\" " + App.StartupCommand);
                     else run.DeleteValue(App.Name, false);
                 }
             }

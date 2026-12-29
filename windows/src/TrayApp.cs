@@ -57,7 +57,6 @@ namespace PasteBounce
             _tray.DoubleClick += delegate { ShowWindow(); };
             _tray.BalloonTipClicked += delegate { if (_balloonClicked != null) _balloonClicked(); };
 
-            if (Settings.FirstRun) Install.SetStartsWithWindows(true); // Shown in the window, so it can be turned off right away.
             // The rule has to exist before listening starts, or Windows asks its own firewall question.
             if (order.Command != App.StartupCommand && !Install.FirewallIsReady(Settings)) AskForFirewall();
 

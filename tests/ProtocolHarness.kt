@@ -98,6 +98,11 @@ private class PcApp(private val exe: String) {
 
     fun stop() {
         launch("--quit")
+        // The PC app keeps its private key in Windows, not in its folder, so it has to be cleared away separately.
+        File(dir, "settings.ini").readLines().firstOrNull { it.startsWith("key=") }?.let {
+            ProcessBuilder("certutil", "-user", "-csp", "Microsoft Software Key Storage Provider", "-delkey", it.substringAfter("="))
+                .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor()
+        }
         Thread.sleep(1000)
         dir.deleteRecursively()
     }
