@@ -10,4 +10,5 @@ First public version.
 - Every transfer is encrypted and tied to your pairing code.
 - You choose the port and the connection your phone uses.
 - The PC app keeps itself up to date, and only installs versions signed by this project. How often it looks is up to you.
+- Your PC and your phone can be updated on different days. If one of them gets too old, the phone says which one to update.
 - Away from home, the phone can turn on OpenVPN for a transfer and turn it off again.
