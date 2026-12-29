@@ -173,7 +173,7 @@ namespace PasteBounce
             Protocol.Answer(net, s =>
             {
                 s.WriteByte(1);
-                byte[] proof = Protocol.Mac(code, "server", _fingerprint, nonceC, nonceS);
+                byte[] proof = Protocol.Mac(code, "sever", _fingerprint, nonceC, nonceS);
                 s.Write(proof, 0, proof.Length);
                 Protocol.WriteString(s, Environment.MachineName);
             });
