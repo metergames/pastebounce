@@ -1,0 +1,63 @@
+# How it works
+
+Two small apps that talk to each other directly. There is no server in between.
+
+- **PC app** (`windows/`): one C# program next to the clock. It listens on one TCP port, puts what arrives on the clipboard, and keeps a waiting list for the phone.
+- **Phone app** (`android/`): Kotlin, plain Android, no libraries. It appears in the share menu, sends, and collects what is waiting.
+
+**The phone always makes the connection.** That way it works on mobile data and through a VPN, and the phone needs no open port.
+
+## What happens when you share something
+
+1. The phone connects to the PC's address. If that fails and you've set it up, it turns on your VPN and tries again.
+2. Both sides encrypt the connection and prove that they know the pairing code.
+3. The phone sends the files. The PC saves them and puts them on the clipboard.
+4. While it's connected, the phone also collects anything the PC has waiting for it.
+5. If the phone turned the VPN on, it turns it off again.
+
+## What happens when you send something to the phone
+
+The PC only puts it on a list. The phone collects it when you open the app, tap **Get from PC**, send something, or straight away if **Receive automatically** is on. In that last case the phone keeps one quiet connection open, and the PC answers as soon as the list changes. Neither side checks on a timer.
+
+An item leaves the list only after the phone has said that it's saved. Every item has a random ID, so a dropped connection neither loses it nor delivers it twice.
+
+## Security
+
+**The goal:** only your own paired phones can send to or collect from your PC, and nobody on the network can read or change anything, even on public Wi-Fi.
+
+- **Encryption:** TLS 1.2 or 1.3, always. There is no unencrypted mode.
+- **The PC's certificate** is made on the PC the first time it runs. Its private key stays in the Windows key store and can't be exported.
+- **The pairing code** has 16 random characters (80 bits). You type it into the phone once. It never crosses the network.
+- **Why nobody can sit in the middle:** no authority vouches for the PC's certificate, so the certificate alone proves nothing. Both sides therefore prove that they know the code with an HMAC-SHA256 that also covers the certificate's fingerprint. Someone in the middle has to use a different certificate, so the proofs don't match and both sides hang up before any file is sent.
+- **The phone can't browse your PC.** It can only ask for items on the list, by their random ID. No request contains a path.
+- **File names from the network** are cleaned on both sides, so they can't choose a folder or hide what kind of file it is. Received files are never opened by themselves.
+- **Clipboard text** waiting for the phone stays in memory and is never written to a file or the log.
+- **The firewall rule** lets in this one program, on this one port, from home and VPN addresses only.
+
+**What it doesn't protect against:** someone who already controls your unlocked PC or phone, or who has seen your pairing code. In that case, click **New code** on the PC. Every phone then has to be paired again.
+
+## The wire format
+
+It is described at the top of [`Protocol.cs`](windows/src/Protocol.cs). [`PcClient.kt`](android/app/src/main/java/com/metergames/pastebounce/PcClient.kt) is the phone's half. [`ProtocolHarness.kt`](tests/ProtocolHarness.kt) runs that same phone code against the real PC app. It also checks that a swapped certificate is refused, and that nothing readable shows up in the captured traffic.
+
+## Where things are
+
+| Phone app | |
+|---|---|
+| `ShareActivity`, `TransferActivity` | The small window that shows progress |
+| `TransferService` | Does the actual sending and collecting |
+| `ReceiveService` | The quiet connection for "Receive automatically" |
+| `Connector`, `VpnControl` | Reaching the PC, with or without the VPN |
+| `Collector`, `Arrivals` | Saving what arrives, and telling you about it |
+
+| PC app | |
+|---|---|
+| `TrayApp` | The icon next to the clock, and everything that needs the clipboard |
+| `Server`, `Protocol`, `Identity` | Connections, wire format, certificate |
+| `Outbox` | The waiting list |
+| `MainWindow` | The window with its three pages |
+| `Install` | Installing, updating, starting with Windows, firewall, removing |
+
+## Automatic VPN
+
+PasteBounce can turn on a profile in [OpenVPN for Android](https://github.com/schwabe/ics-openvpn) through the interface that app offers to others. It only does that after you tap something, only when the PC can't be reached without it, and it leaves a VPN that was already on alone. Android allows one VPN at a time. If another one is on and the PC can't be reached through it, PasteBounce asks before switching.

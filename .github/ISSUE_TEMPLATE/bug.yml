@@ -1,0 +1,35 @@
+name: Something doesn't work
+description: A transfer fails, an app crashes, or something looks wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did you see instead? A screenshot helps. Please hide your pairing code.
+    validations: { required: true }
+  - type: dropdown
+    id: direction
+    attributes:
+      label: Which way were you sending?
+      options: [Phone to PC, PC to phone, Both, Neither]
+    validations: { required: true }
+  - type: dropdown
+    id: network
+    attributes:
+      label: How were they connected?
+      options: [Same Wi-Fi or network, VPN turned on by PasteBounce, VPN turned on by me, I'm not sure]
+    validations: { required: true }
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: PasteBounce on the PC (under Settings), your phone's model and Android version, and your Windows version
+      placeholder: PasteBounce 1.0.0, Pixel 9 with Android 16, Windows 11
+    validations: { required: true }
+  - type: textarea
+    id: log
+    attributes:
+      label: Log from the PC
+      description: "Optional. Press Windows+R, type %APPDATA%\\PasteBounce\\log.txt and press Enter. It contains no clipboard text and no codes, but it can contain names of files and folders."
+      render: text
