@@ -1,0 +1,129 @@
+package com.metergames.pastebounce
+
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import android.provider.MediaStore
+import android.provider.MediaStore.MediaColumns
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.ByteArrayOutputStream
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Uses the app the way a person would: share something, open the app, and see what arrives.
+ *
+ * Run it with "gradlew connectedDebugAndroidTest" and an emulator or phone. On a phone, the test clears PasteBounce's settings.
+ */
+@RunWith(AndroidJUnit4::class)
+class SendAndCollectTest {
+    private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val pc = StandInPc(CODE)
+    private val made = mutableListOf<Uri>()
+
+    @Before fun pair() {
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().clear().commit()
+        Prefs(context).apply {
+            host = "127.0.0.1"
+            port = pc.port
+            code = CODE
+            pcName = "Test PC"
+            askedNotifications = true
+            offeredReceive = true
+        }
+    }
+
+    @After fun cleanUp() {
+        pc.close()
+        made.forEach { context.contentResolver.delete(it, null, null) }
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    @Test fun sharedTextReachesThePc() {
+        share(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Hello from the phone, été 😀"))
+        waitFor("the text on the PC") { pc.received.size == 1 }
+        assertTrue(pc.received[0].isText)
+        assertEquals("Hello from the phone, été 😀", String(pc.received[0].bytes))
+    }
+
+    @Test fun sharedPicturesReachThePc() {
+        val pictures = listOf(picture(Color.RED), picture(Color.BLUE))
+        val uris = pictures.mapIndexed { i, bytes -> store("shared-$i.png", bytes) }
+        share(Intent(Intent.ACTION_SEND_MULTIPLE).setType("image/png").putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris)))
+        waitFor("both pictures on the PC") { pc.received.size == 2 }
+        for (i in 0..1) {
+            assertEquals("shared-$i.png", pc.received[i].name)
+            assertArrayEquals(pictures[i], pc.received[i].bytes)
+        }
+    }
+
+    @Test fun waitingFilesAreCollectedWhenTheAppOpens() {
+        val picture = picture(Color.GREEN)
+        val name = "from-pc-${System.nanoTime()}.png"
+        synchronized(pc.waiting) { pc.waiting["0123456789abcdef0123456789abcdef"] = StandInPc.Item("../../$name", false, picture) }
+        context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        waitFor("the PC's list to be empty") { synchronized(pc.waiting) { pc.waiting.isEmpty() } }
+
+        val saved = find(name)
+        assertEquals("Pictures/PasteBounce/", saved.second)
+        assertArrayEquals(picture, context.contentResolver.openInputStream(saved.first)!!.use { it.readBytes() })
+    }
+
+    @Test fun nothingIsSentWithTheWrongCode() {
+        Prefs(context).code = "WRNG-WRNG-WRNG-WRNG"
+        share(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "secret"))
+        Thread.sleep(2000)
+        assertTrue(pc.received.isEmpty())
+    }
+
+    // ---- Helpers ----
+
+    private fun share(intent: Intent) = context.startActivity(intent.setClass(context, ShareActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
+    private fun picture(color: Int): ByteArray = ByteArrayOutputStream().also {
+        Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }.compress(Bitmap.CompressFormat.PNG, 100, it)
+    }.toByteArray()
+
+    private fun store(name: String, bytes: ByteArray): Uri {
+        val values = ContentValues().apply {
+            put(MediaColumns.DISPLAY_NAME, name)
+            put(MediaColumns.MIME_TYPE, "image/png")
+        }
+        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)!!
+        made += uri
+        context.contentResolver.openOutputStream(uri)!!.use { it.write(bytes) }
+        return uri
+    }
+
+    private fun find(name: String): Pair<Uri, String> {
+        val images = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val columns = arrayOf(MediaColumns._ID, MediaColumns.RELATIVE_PATH)
+        context.contentResolver.query(images, columns, "${MediaColumns.DISPLAY_NAME} = ?", arrayOf(name), null)!!.use {
+            assertTrue("$name isn't in the gallery", it.moveToFirst())
+            val uri = Uri.withAppendedPath(images, it.getString(0))
+            made += uri
+            return uri to it.getString(1)
+        }
+    }
+
+    private fun waitFor(what: String, done: () -> Boolean) {
+        val end = System.nanoTime() + 20_000_000_000
+        while (!done()) {
+            assertTrue("Waited 20 seconds for $what", System.nanoTime() < end)
+            Thread.sleep(50)
+        }
+    }
+
+    private companion object {
+        const val CODE = "TEST-TEST-TEST-TEST"
+    }
+}

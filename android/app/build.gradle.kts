@@ -27,6 +27,7 @@ android {
         targetSdk = 36
         versionName = appVersion
         versionCode = appVersion.split(".").map { it.toInt() }.let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { aidl = true }
 
@@ -64,4 +65,6 @@ android {
 dependencies {
     // Only for tests. The app itself uses nothing but Android and Kotlin.
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }
