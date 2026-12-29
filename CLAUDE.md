@@ -39,6 +39,7 @@ The name is written **PasteBounce** wherever people see it, and `pastebounce` in
 - Transfer test (Windows, replaces the clipboard): `gradlew.bat :transfer-test:run`
 - Phone: `gradlew.bat ktlint testDebugUnitTest lintDebug`, and `connectedDebugAndroidTest` with an emulator running (it clears the app's settings there)
 - Look at the screens after changing them, in dark mode and with large text as well.
+- Release builds of the phone app are shrunk, which renames classes. Never take a name that another app sees from a class name, and try VPN changes with a release build too.
 
 ## Release
 

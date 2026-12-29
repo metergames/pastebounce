@@ -109,6 +109,9 @@ class VpnControl private constructor(
 
     companion object {
         const val PACKAGE = "de.blinkt.openvpn"
+
+        /** Written out in full, because release builds rename classes and OpenVPN only knows this name. */
+        private const val SERVICE = "de.blinkt.openvpn.api.IOpenVPNAPIService"
         private const val CONNECTED = "LEVEL_CONNECTED"
         private const val PAUSED = "LEVEL_VPNPAUSED"
 
@@ -128,7 +131,7 @@ class VpnControl private constructor(
             var flags = Context.BIND_AUTO_CREATE
             // Lets OpenVPN show its own password or permission screen if it needs one.
             if (Build.VERSION.SDK_INT >= 34) flags = flags or Context.BIND_ALLOW_ACTIVITY_STARTS
-            val intent = Intent(IOpenVPNAPIService::class.java.name).setPackage(PACKAGE)
+            val intent = Intent(SERVICE).setPackage(PACKAGE)
             try {
                 if (!app.bindService(intent, connection, flags)) throw IOException(app.getString(R.string.vpn_missing))
                 return VpnControl(app, connection, bound.get(10, TimeUnit.SECONDS))
