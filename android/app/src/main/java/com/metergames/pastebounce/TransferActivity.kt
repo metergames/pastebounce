@@ -26,6 +26,13 @@ open class TransferActivity : Activity() {
     private var transferId = 0L
     private var finished = false
 
+    private lateinit var titleView: TextView
+    private lateinit var detailView: TextView
+    private lateinit var progressBar: ProgressBar
+    private lateinit var always: CheckBox
+    private lateinit var cancelButton: Button
+    private lateinit var actionButton: Button
+
     protected open val job: Job get() = Job.valueOf(intent.getStringExtra(EXTRA_JOB) ?: Job.SEND.name)
 
     override fun onCreate(state: Bundle?) {
@@ -36,7 +43,13 @@ open class TransferActivity : Activity() {
         setFinishOnTouchOutside(false)
         padForSystemBars(findViewById(R.id.sheet), top = false)
 
-        findViewById<Button>(R.id.cancel).setOnClickListener {
+        titleView = findViewById(R.id.title)
+        detailView = findViewById(R.id.detail)
+        progressBar = findViewById(R.id.progress)
+        always = findViewById(R.id.always)
+        cancelButton = findViewById(R.id.cancel)
+        actionButton = findViewById(R.id.action)
+        cancelButton.setOnClickListener {
             if (!finished) Transfers.cancel(transferId)
             finish()
         }
@@ -86,45 +99,40 @@ open class TransferActivity : Activity() {
 
     private fun show(p: Progress) {
         if (isFinishing) return
-        findViewById<TextView>(R.id.title).text = p.title
-        findViewById<TextView>(R.id.detail).apply {
-            text = p.detail
-            visibility = if (p.detail.isEmpty()) View.GONE else View.VISIBLE
-        }
-        findViewById<ProgressBar>(R.id.progress).apply {
-            visibility = if (p.failed) View.GONE else View.VISIBLE
-            isIndeterminate = p.permille < 0
-            if (p.permille >= 0) progress = p.permille
-        }
-        val always = findViewById<CheckBox>(R.id.always)
+        titleView.text = p.title
+        detailView.text = p.detail
+        detailView.visibility = if (p.detail.isEmpty()) View.GONE else View.VISIBLE
+        progressBar.visibility = if (p.failed) View.GONE else View.VISIBLE
+        progressBar.isIndeterminate = p.permille < 0
+        if (p.permille >= 0) progressBar.progress = p.permille
+
         always.visibility = if (p.askToSwitchVpn) View.VISIBLE else View.GONE
-        findViewById<Button>(R.id.action).apply {
-            visibility = if (p.askToSwitchVpn || p.open != null) View.VISIBLE else View.GONE
-            when {
-                p.askToSwitchVpn -> {
-                    setText(if (job == Job.SEND) R.string.switch_and_send else R.string.switch_and_get)
-                    setOnClickListener {
-                        if (always.isChecked) Prefs(context).alwaysSwitchVpn = true
-                        Transfers.unwatch(transferId)
-                        begin(VpnUse.SWITCH_IF_NEEDED)
-                        findViewById<Button>(R.id.cancel).setText(R.string.cancel)
-                        Transfers.watch(transferId, ::show)
-                    }
-                }
-                p.open != null -> {
-                    setText(R.string.open)
-                    setOnClickListener {
-                        runCatching { startActivity(p.open) }
-                        finish()
-                    }
-                }
+        actionButton.visibility = if (p.askToSwitchVpn || p.open != null) View.VISIBLE else View.GONE
+        if (p.askToSwitchVpn) {
+            actionButton.setText(if (job == Job.SEND) R.string.switch_and_send else R.string.switch_and_get)
+            actionButton.setOnClickListener { switchVpn() }
+        } else if (p.open != null) {
+            actionButton.setText(R.string.open)
+            actionButton.setOnClickListener {
+                runCatching { startActivity(p.open) }
+                finish()
             }
         }
+
         if (p.done && !finished) {
             finished = true
-            findViewById<Button>(R.id.cancel).setText(if (p.askToSwitchVpn) R.string.cancel else R.string.close)
-            if (!p.failed && p.open == null) window.decorView.postDelayed({ if (finished) finish() }, if (job == Job.COLLECT) 4000 else 1600)
+            cancelButton.setText(if (p.askToSwitchVpn) R.string.cancel else R.string.close)
+            if (!p.failed && p.open == null) titleView.postDelayed(::finish, if (job == Job.COLLECT) 4000 else 1600)
         }
+    }
+
+    /** The same transfer once more, now with permission to replace the other VPN. */
+    private fun switchVpn() {
+        if (always.isChecked) Prefs(this).alwaysSwitchVpn = true
+        Transfers.unwatch(transferId)
+        cancelButton.setText(R.string.cancel)
+        begin(VpnUse.SWITCH_IF_NEEDED)
+        Transfers.watch(transferId, ::show)
     }
 
     @Suppress("DEPRECATION")
