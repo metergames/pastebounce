@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. Bug reports, ideas, fixes and better wording are all welcome.
+Thanks for helping! Bug reports, ideas, fixes and better wording are all welcome.
 
 For anything bigger than a small fix, please open an issue first, so you don't spend an evening on something that won't fit. PasteBounce is meant to stay small.
 
