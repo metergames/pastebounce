@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.view.View
 import android.widget.EditText
+import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
@@ -31,7 +32,7 @@ class MainActivity : Activity() {
         super.onCreate(state)
         prefs = Prefs(this)
         setContentView(R.layout.activity_main)
-        padForSystemBars(findViewById(R.id.content), top = true)
+        padForSystemBars(findViewById(R.id.scroll), top = true)
         showConnection = state?.getBoolean("connection") ?: false
         showAway = state?.getBoolean("away") ?: false
 
@@ -46,10 +47,12 @@ class MainActivity : Activity() {
         onTap(R.id.connectionToggle) {
             showConnection = !showConnection
             refresh()
+            if (showConnection) scrollTo(it)
         }
         onTap(R.id.awayToggle) {
             showAway = !showAway
             refresh()
+            if (showAway) scrollTo(it)
         }
         onTap(R.id.getOpenVpn) { browse("https://play.google.com/store/apps/details?id=" + VpnControl.PACKAGE) }
         onTap(R.id.vpnProfile) { setUpVpn() }
@@ -277,7 +280,13 @@ class MainActivity : Activity() {
         findViewById<Switch>(id).isChecked = on
     }
 
-    private fun onTap(id: Int, action: () -> Unit) = findViewById<View>(id).setOnClickListener { action() }
+    private fun onTap(id: Int, action: (View) -> Unit) = findViewById<View>(id).setOnClickListener { action(it) }
+
+    /** What a tap has just opened may be below the edge of the screen. */
+    private fun scrollTo(view: View) {
+        val scroll = findViewById<ScrollView>(R.id.scroll)
+        scroll.post { scroll.smoothScrollTo(0, view.top) }
+    }
 
     private fun onSwitch(id: Int, action: (Boolean) -> Unit) = findViewById<Switch>(id).setOnCheckedChangeListener { _, on ->
         if (!updating) {

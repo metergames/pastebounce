@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -53,7 +54,7 @@ function render() {
       Promise.all(Object.entries(jobs).map(([name, [svg, w, h]]) => new Promise(done => {
         const img = new Image(); img.onload = () => {
           const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(img, 0, 0, w, h);
-          out[name] = { png: c.toDataURL('image/png').split(',')[1], rgba: name.startsWith('ico') && w < 256 ? btoa(String.fromCharCode(...g.getImageData(0, 0, w, h).data)) : '' }; done(); };
+          out[name] = { png: c.toDataURL('image/png').split(',')[1], rgba: name.startsWith('ico') && w < 256 || name === 'feature' ? btoa(Array.from(g.getImageData(0, 0, w, h).data, v => String.fromCharCode(v)).join('')) : '' }; done(); };
         img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); }))).then(() => { document.getElementById('out').textContent = JSON.stringify(out); });
     </script>`);
     const r = spawnSync(browser, ['--headless=new', '--disable-gpu', '--no-first-run', '--virtual-time-budget=8000', `--user-data-dir=${path.join(work, 'profile')}`, '--dump-dom', pathToFileURL(page).href], { encoding: 'utf8', maxBuffer: 1 << 28, timeout: 60000 });
@@ -61,6 +62,23 @@ function render() {
     if (!json) throw new Error('The browser drew nothing. ' + r.stderr);
     return JSON.parse(json[1]);
   } finally { try { fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* The browser may still be closing. */ } }
+}
+
+/** Google Play refuses a feature graphic with an alpha channel, and browsers always write one. */
+function opaque(rgba, width, height) {
+  const rows = Buffer.alloc(height * (1 + width * 3));
+  for (let y = 0, to = 0; y < height; y++) {
+    to++; // Filter type 0
+    for (let x = 0; x < width; x++, to += 3) rgba.copy(rows, to, (y * width + x) * 4, (y * width + x) * 4 + 3);
+  }
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]), out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length); body.copy(out, 4); out.writeUInt32BE(zlib.crc32(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 8, 2, 0, 0, 0]);
+  header.writeUInt32BE(width); header.writeUInt32BE(height, 4);
+  return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), chunk('IHDR', header), chunk('IDAT', zlib.deflateSync(rows, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 }
 
 /** Small sizes as plain bitmaps, which every Windows program understands, and the big one as PNG. */
@@ -88,7 +106,7 @@ save('docs/icon.png', png('readme'));
 save('docs/apple-touch-icon.png', png('touch'));
 save('docs/social.png', png('social'));
 save('play/icon-512.png', png('play'));
-save('play/feature-1024x500.png', png('feature'));
+save('play/feature-1024x500.png', opaque(Buffer.from(drawn.feature.rgba, 'base64'), 1024, 500));
 
 // ---- Android ----
 

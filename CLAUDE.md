@@ -5,8 +5,12 @@ The name is written **PasteBounce** wherever people see it, and `pastebounce` in
 
 - `windows/`: C# WinForms tray app, .NET Framework 4.8, one small exe, no dependencies. Built into Windows 11, so users install nothing.
 - `android/`: Kotlin, plain Android views, no libraries. minSdk 29, targetSdk as required by Google Play.
-- `tests/ProtocolHarness.kt`: runs the phone's real network code against the running PC app.
-- The wire format is documented at the top of `windows/src/Protocol.cs`. `PcClient.kt` is the other half: change both together and bump the version byte.
+- `tests/ProtocolHarness.kt`: runs the phone's real network code against the real PC app. It's the Gradle module `:transfer-test`.
+- `android/app/src/androidTest/`: runs the phone app on an emulator with a stand-in PC (`StandInPc.kt`), because GitHub's emulator machines run Linux.
+- The wire format is documented at the top of `windows/src/Protocol.cs`. `PcClient.kt` is the other half, and `StandInPc.kt` speaks it too: change all three together and bump the version byte.
+- `icon/icon.svg` is the only drawing of the icon. `node icon/export.mjs` makes every size and the banners from it.
+- `docs/`: the website, served by GitHub Pages. `play/`: texts and pictures for Google Play.
+- `HOW-IT-WORKS.md` explains the design. Keep it and `docs/privacy.html` true when the code changes.
 
 ## Rules
 
@@ -26,4 +30,16 @@ The name is written **PasteBounce** wherever people see it, and `pastebounce` in
 ## Build
 
 - PC: `dotnet build windows -c Release`
-- Phone: `cd android`, then `gradlew.bat assembleDebug` (create the wrapper first)
+- Phone: `cd android`, then `gradlew.bat assembleDebug`
+- Try the PC app without touching the installed one: set `PASTEBOUNCE_CONFIG` to an empty folder first. The exe is locked while it runs; `--quit` closes it.
+
+## Check before every pull request
+
+- PC style: `dotnet format windows --verify-no-changes`
+- Transfer test (Windows, replaces the clipboard): `gradlew.bat :transfer-test:run`
+- Phone: `gradlew.bat ktlint testDebugUnitTest lintDebug`, and `connectedDebugAndroidTest` with an emulator running (it clears the app's settings there)
+- Look at the screens after changing them, in dark mode and with large text as well.
+
+## Release
+
+Add a section to `CHANGELOG.md`, then push a tag like `v1.2.3`. The workflow builds and signs both apps and prepares a draft. Both versions come from the tag. Ryan publishes it. The file names never change, because the website links to them.
