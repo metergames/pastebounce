@@ -11,8 +11,9 @@ import android.webkit.MimeTypeMap
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.time.LocalDateTime
 
-/** Something that is now stored on this phone. Text has no [uri]: it is on the clipboard. */
+/** Something that is now stored on this phone, under this [name]. Text has no [uri]: it is on the clipboard. */
 class Arrived(val name: String, val mime: String, val uri: Uri?, val text: String?)
 
 class Collected(val items: List<Arrived>, val problem: String?, val revision: Long)
@@ -62,7 +63,7 @@ class Collector(private val context: Context) {
         // Android can't put this much on the clipboard.
         val name = context.getString(R.string.text_file_name)
         val uri = save(name, "text/plain") { it.write(bytes.toByteArray()) }
-        return Arrived(name, "text/plain", uri, null)
+        return Arrived(nameOf(uri) ?: name, "text/plain", uri, null)
     }
 
     private fun takeFile(pc: PcClient, item: WaitingItem, title: String, report: (Progress) -> Unit): Arrived {
@@ -79,12 +80,12 @@ class Collector(private val context: Context) {
                 }
             }
         }
-        return Arrived(name, mime, uri, null)
+        return Arrived(nameOf(uri) ?: name, mime, uri, null)
     }
 
     /**
      * Pictures and videos go where the gallery shows them, everything else to Downloads. Files stay invisible to
-     * other apps until they are complete, and Android picks a new name if one is taken. Needs no permission.
+     * other apps until they are complete, and nothing that is already there is ever replaced. Needs no permission.
      */
     private fun save(name: String, mime: String, write: (OutputStream) -> Unit): Uri {
         val picture = mime.startsWith("image/") && mime != "image/svg+xml" && !mime.startsWith("image/vnd.")
@@ -112,14 +113,30 @@ class Collector(private val context: Context) {
         }
         try {
             (resolver.openOutputStream(uri, "w") ?: throw PhoneSaveException(IOException("no access"))).use(write)
-            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            publish(uri, name)
             return uri
         } catch (e: Exception) {
             // Never leave half a file behind.
             runCatching { resolver.delete(uri, null, null) }
-            throw e
+            throw if (e is RuntimeException) PhoneSaveException(IOException(e.message, e)) else e
         }
     }
+
+    /** Android adds " (1)" and so on if the name is taken, but gives up after about 30. Then the time goes into the name. */
+    private fun publish(uri: Uri, name: String) {
+        val finished = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+        try {
+            context.contentResolver.update(uri, finished, null, null)
+        } catch (_: RuntimeException) {
+            finished.put(MediaStore.MediaColumns.DISPLAY_NAME, withTime(name, LocalDateTime.now()))
+            context.contentResolver.update(uri, finished, null, null)
+        }
+    }
+
+    /** The name it really got. */
+    private fun nameOf(uri: Uri): String? = runCatching {
+        context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+    }.getOrNull()
 
     companion object {
         const val FOLDER = "PasteBounce"

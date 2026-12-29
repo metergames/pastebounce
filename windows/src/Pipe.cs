@@ -36,7 +36,8 @@ namespace PasteBounce
                             var writer = new BinaryWriter(pipe);
                             writer.Write(handle(words) ?? "");
                             writer.Flush();
-                            pipe.WaitForPipeDrain();
+                            try { pipe.WaitForPipeDrain(); }
+                            catch (IOException) { } // It has read the answer and is already gone.
                         }
                     }
                     catch (Exception e)

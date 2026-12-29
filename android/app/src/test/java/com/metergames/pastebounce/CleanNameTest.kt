@@ -1,11 +1,19 @@
 package com.metergames.pastebounce
 
+import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** File names come from the network, so this is where a mistake could do harm. */
 class CleanNameTest {
+    @Test fun `the time goes before the extension`() {
+        val time = LocalDateTime.of(2026, 12, 31, 18, 30, 5, 123_000_000)
+        assertEquals("photo 2026-12-31 18.30.05.123.jpg", withTime("photo.jpg", time))
+        assertEquals("README 2026-12-31 18.30.05.123", withTime("README", time))
+        assertTrue(withTime(cleanName("é".repeat(300) + ".jpg"), time).toByteArray().size < 235)
+    }
+
     @Test fun `ordinary names stay as they are`() {
         for (name in listOf("photo.jpg", "Screenshot 2026-12-28 (2).png", "été à Montréal.pdf", "写真.png", "archive.tar.gz", "no extension")) {
             assertEquals(name, cleanName(name))

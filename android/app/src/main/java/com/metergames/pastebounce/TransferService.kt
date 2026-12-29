@@ -111,6 +111,7 @@ class TransferService : Service() {
             val title = when {
                 cancelled -> if (job == Job.SEND) R.string.not_sent else R.string.no_connection
                 e is OtherVpnException -> R.string.other_vpn
+                e is PhoneSaveException -> R.string.not_saved
                 e is PhoneTooOldException -> R.string.phone_too_old
                 e is PcTooOldException -> R.string.pc_too_old
                 job == Job.SEND -> R.string.not_sent

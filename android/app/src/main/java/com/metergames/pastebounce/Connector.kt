@@ -108,6 +108,7 @@ class Connector(private val context: Context) {
             is CancelledException -> context.getString(R.string.cancelled)
             is WrongCodeException -> context.getString(R.string.fail_wrong_code)
             is NotPasteBounceException -> context.getString(R.string.fail_not_pastebounce)
+            is PhoneSaveException -> context.getString(R.string.not_saved_detail)
             is PhoneTooOldException -> context.getString(R.string.phone_too_old_detail)
             is PcTooOldException -> context.getString(R.string.pc_too_old_detail)
             is OtherVpnException -> context.getString(R.string.other_vpn_detail, prefs.vpnName)

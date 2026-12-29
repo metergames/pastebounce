@@ -8,19 +8,24 @@ import java.io.DataOutputStream
 import java.io.EOFException
 import java.io.IOException
 import java.net.InetAddress
+import java.net.Socket
 import java.net.SocketException
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.security.Principal
+import java.security.PrivateKey
 import java.security.SecureRandom
+import java.security.cert.X509Certificate
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
-import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
+import javax.net.ssl.X509ExtendedKeyManager
 import kotlin.concurrent.thread
 
 /**
@@ -47,8 +52,7 @@ class StandInPc(private val code: String, private val newest: Int = 3, private v
             initialize(KeyGenParameterSpec.Builder(key, KeyProperties.PURPOSE_SIGN).setDigests(*digests).build())
             generateKeyPair() // Comes with a self-signed certificate, just like the PC app's.
         }
-        val managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(keys, null) }
-        val context = SSLContext.getInstance("TLS").apply { init(managers.keyManagers, null, null) }
+        val context = SSLContext.getInstance("TLS").apply { init(arrayOf(OwnKey()), null, null) }
         server = context.serverSocketFactory.createServerSocket(0, 5, InetAddress.getByName("127.0.0.1")) as SSLServerSocket
         thread(isDaemon = true) {
             while (!server.isClosed) {
@@ -62,11 +66,27 @@ class StandInPc(private val code: String, private val newest: Int = 3, private v
         }
     }
 
+    /** Android would pick any key in the store, also one that a crashed test left behind. */
+    private inner class OwnKey : X509ExtendedKeyManager() {
+        override fun chooseServerAlias(keyType: String?, issuers: Array<Principal>?, socket: Socket?) = key
+        override fun chooseEngineServerAlias(keyType: String?, issuers: Array<Principal>?, engine: SSLEngine?) = key
+        override fun getServerAliases(keyType: String?, issuers: Array<Principal>?) = arrayOf(key)
+        override fun getCertificateChain(alias: String?) = arrayOf(keys.getCertificate(key) as X509Certificate)
+        override fun getPrivateKey(alias: String?) = keys.getKey(key, null) as PrivateKey
+        override fun chooseClientAlias(keyType: Array<String>?, issuers: Array<Principal>?, socket: Socket?) = null
+        override fun getClientAliases(keyType: String?, issuers: Array<Principal>?) = null
+    }
+
     private fun serve(phone: SSLSocket) {
         try {
             val input = DataInputStream(phone.inputStream.buffered())
             val output = DataOutputStream(phone.outputStream.buffered())
-            if (greet(input, output)) while (true) answer(input.readUnsignedByte(), input, output)
+            if (greet(input, output)) {
+                while (true) {
+                    val request = input.readUnsignedByte()
+                    if (request == 5) waitForMore(input, output) else answer(request, input, output)
+                }
+            }
         } catch (_: EOFException) {
         } catch (_: SSLException) {
         } catch (_: SocketException) {
@@ -95,6 +115,18 @@ class StandInPc(private val code: String, private val newest: Int = 3, private v
         input.bytes(16) // The phone's id and name.
         input.text()
         return true
+    }
+
+    /** Says every now and then that nothing has changed, until something is waiting. */
+    private fun waitForMore(input: DataInputStream, output: DataOutputStream) {
+        input.readLong()
+        while (true) {
+            val more = synchronized(waiting) { waiting.isNotEmpty() }
+            output.write(if (more) 1 else 0)
+            output.flush()
+            if (more) return
+            Thread.sleep(100)
+        }
     }
 
     private fun answer(request: Int, input: DataInputStream, output: DataOutputStream) = synchronized(waiting) {

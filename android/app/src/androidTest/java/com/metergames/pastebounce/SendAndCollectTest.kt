@@ -13,6 +13,7 @@ import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
+import java.util.UUID
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -31,6 +32,7 @@ class SendAndCollectTest {
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
     private val pc = StandInPc(CODE)
     private val made = mutableListOf<Uri>()
+    private val opened = mutableListOf<Activity>()
 
     @Before fun pair() {
         context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().clear().commit()
@@ -46,6 +48,9 @@ class SendAndCollectTest {
     }
 
     @After fun cleanUp() {
+        // Otherwise the next test wouldn't really open them.
+        opened.forEach(::close)
+        context.stopService(Intent(context, ReceiveService::class.java))
         pc.close()
         made.forEach { context.contentResolver.delete(it, null, null) }
         context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().clear().commit()
@@ -73,12 +78,51 @@ class SendAndCollectTest {
         val picture = picture(Color.GREEN)
         val name = "from-pc-${System.nanoTime()}.png"
         synchronized(pc.waiting) { pc.waiting["0123456789abcdef0123456789abcdef"] = StandInPc.Item("../../$name", false, picture) }
-        context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        open(MainActivity::class.java, Intent(context, MainActivity::class.java))
         waitFor("the PC's list to be empty") { synchronized(pc.waiting) { pc.waiting.isEmpty() } }
 
         val saved = find(name)
         assertEquals("Pictures/PasteBounce/", saved.second)
         assertArrayEquals(picture, context.contentResolver.openInputStream(saved.first)!!.use { it.readBytes() })
+    }
+
+    /** Android itself gives up after about 30 files with the same name. */
+    @Test fun nothingIsLostWhenManyFilesHaveTheSameName() {
+        for (extension in listOf("txt", "png")) {
+            val stem = "same-${System.nanoTime()}"
+            val contents = List(40) { "number $it" }
+            wait("$stem.$extension", contents)
+            val sheet = open(TransferActivity::class.java, TransferActivity.forJob(context, TransferService.Job.COLLECT))
+            waitFor("all $extension files") { synchronized(pc.waiting) { pc.waiting.isEmpty() } }
+            close(sheet)
+            assertEquals(contents.toSet(), storedAs(stem).values.toSet())
+        }
+    }
+
+    @Test fun aFileThatIsAlreadyThereIsNeverReplaced() {
+        val stem = "same-${System.nanoTime()}"
+        wait("$stem.txt", listOf("first", "second"))
+        val sheet = open(TransferActivity::class.java, TransferActivity.forJob(context, TransferService.Job.COLLECT))
+        waitFor("both files") { synchronized(pc.waiting) { pc.waiting.isEmpty() } }
+        assertEquals(mapOf("$stem.txt" to "first", "$stem (1).txt" to "second"), storedAs(stem))
+
+        // It says which name it got.
+        waitFor("the first answer") { textOf(sheet, R.id.title).startsWith("2 ") }
+        close(sheet)
+        wait("$stem.txt", listOf("third"))
+        val again = open(TransferActivity::class.java, TransferActivity.forJob(context, TransferService.Job.COLLECT))
+        waitFor("the new name") { textOf(again, R.id.title) == "$stem (2).txt" }
+    }
+
+    @Test fun receivingAutomaticallySurvivesManyFilesWithTheSameName() {
+        Prefs(context).receiveAutomatically = true
+        open(MainActivity::class.java, Intent(context, MainActivity::class.java))
+        Thread.sleep(1500)
+        val stem = "same-${System.nanoTime()}"
+        val contents = List(40) { "number $it" }
+        wait("$stem.txt", contents)
+        waitFor("all files") { synchronized(pc.waiting) { pc.waiting.isEmpty() } }
+        assertEquals(contents.toSet(), storedAs(stem).values.toSet())
     }
 
     /** Opening the app collects quietly, so a tap on "Get from PC" right after it finds an empty list. */
@@ -93,8 +137,7 @@ class SendAndCollectTest {
         assertEquals("Text from Test PC", textOf(sheet, R.id.title))
 
         // Only once. After that, there really is nothing new.
-        sheet.finish()
-        waitFor("the window to close") { sheet.isDestroyed }
+        close(sheet)
         val again = open(TransferActivity::class.java, TransferActivity.forJob(context, TransferService.Job.COLLECT))
         waitFor("the second answer") { textOf(again, R.id.title).startsWith("Nothing") }
     }
@@ -154,7 +197,12 @@ class SendAndCollectTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val monitor = instrumentation.addMonitor(type.name, null, false)
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        return checkNotNull(instrumentation.waitForMonitorWithTimeout(monitor, 10_000)) { "${type.simpleName} didn't open" }
+        return checkNotNull(instrumentation.waitForMonitorWithTimeout(monitor, 10_000)) { "${type.simpleName} didn't open" }.also(opened::add)
+    }
+
+    private fun close(activity: Activity) {
+        activity.finish()
+        waitFor("the window to close") { activity.isDestroyed }
     }
 
     private fun textOf(activity: Activity, id: Int): String {
@@ -178,6 +226,26 @@ class SendAndCollectTest {
         made += uri
         context.contentResolver.openOutputStream(uri)!!.use { it.write(bytes) }
         return uri
+    }
+
+    private fun wait(name: String, contents: List<String>) = synchronized(pc.waiting) {
+        for (content in contents) {
+            pc.waiting[UUID.randomUUID().toString().replace("-", "")] = StandInPc.Item(name, false, content.toByteArray())
+        }
+    }
+
+    /** Names and contents of everything that starts with this. */
+    private fun storedAs(stem: String): Map<String, String> {
+        val found = mutableMapOf<String, String>()
+        val files = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        context.contentResolver.query(files, arrayOf(MediaColumns._ID, MediaColumns.DISPLAY_NAME), "${MediaColumns.DISPLAY_NAME} LIKE ?", arrayOf("$stem%"), null)!!.use {
+            while (it.moveToNext()) {
+                val uri = Uri.withAppendedPath(files, it.getString(0))
+                made += uri
+                found[it.getString(1)] = context.contentResolver.openInputStream(uri)!!.use { file -> String(file.readBytes()) }
+            }
+        }
+        return found
     }
 
     private fun find(name: String): Pair<Uri, String> {

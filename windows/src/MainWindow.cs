@@ -352,7 +352,7 @@ namespace PasteBounce
                 WaitingItem[] items = _app.Outbox.Snapshot();
                 RefreshList(items);
                 _hint.Text = items.Any(i => !i.Delivered && i.Problem == null) ? TrayApp.HowToCollect
-                    : items.Length > 0 ? "" : "Nothing is waiting. In Explorer, you can also right-click files and choose Send to > Phone.";
+                    : "Nothing is waiting. In Explorer, you can also right-click files and choose Send to > Phone.";
 
                 string[] addresses = Network.AddressesFor(_settings.Network).Select(a => a.ToString()).ToArray();
                 _address.Text = addresses.Length > 0 ? string.Join("  or  ", addresses) : "Not connected to a network";
@@ -377,7 +377,7 @@ namespace PasteBounce
             {
                 Phone phone = phones.FirstOrDefault(p => p.Id == item.Phone);
                 string status = item.Problem ?? (item.Delivered ? "Delivered to " + item.DeliveredTo : "Waiting for " + (phone == null ? "your phone" : phone.Name));
-                _list.Items.Add(new ListViewItem(new[] { item.Name, SizeText(item.Size), status })
+                _list.Items.Add(new ListViewItem(new[] { item.Name, SizeText(item.Size), status }, _list.GroupOf(item))
                 {
                     Tag = item.Id,
                     ToolTipText = item.Problem ?? "",
@@ -619,6 +619,13 @@ namespace PasteBounce
 
         private sealed class WaitingList : ListView
         {
+            // Only the groups with something in them are shown.
+            private readonly ListViewGroup _waiting = new ListViewGroup("Waiting for your phone");
+            private readonly ListViewGroup _problem = new ListViewGroup("Can't be sent");
+            private readonly ListViewGroup _delivered = new ListViewGroup("Delivered, won't be sent again");
+
+            public ListViewGroup GroupOf(WaitingItem item) { return item.Delivered ? _delivered : item.Problem != null ? _problem : _waiting; }
+
             public WaitingList()
             {
                 View = View.Details;
@@ -632,6 +639,7 @@ namespace PasteBounce
                 Columns.Add("Item");
                 Columns.Add("Size");
                 Columns.Add("Status");
+                Groups.AddRange(new[] { _waiting, _problem, _delivered });
             }
 
             protected override void OnResize(EventArgs e)

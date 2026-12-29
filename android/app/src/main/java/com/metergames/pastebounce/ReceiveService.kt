@@ -127,6 +127,8 @@ class ReceiveService : Service() {
                 return waitWith(getString(R.string.fail_wrong_code))
             } catch (e: TooOldException) {
                 return waitWith(getString(if (e is PhoneTooOldException) R.string.phone_too_old else R.string.pc_too_old))
+            } catch (_: PhoneSaveException) {
+                return waitWith(getString(R.string.not_saved)) // Or it would fetch the same thing again and again.
             } catch (_: IOException) {
                 if (!connector.couldReachPc) return
             } finally {

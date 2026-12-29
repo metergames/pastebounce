@@ -124,6 +124,8 @@
     <string name="fail_offline">Your phone isn\'t connected to any network right now.</string>
     <string name="fail_wrong_code">Your PC refused the pairing code. Copy it from the PasteBounce window on your PC into Connection settings.</string>
     <string name="fail_not_pastebounce">Something answered at that address, but not as your PC. Check the address and port in Connection settings. On your PC, check Settings &gt; Connection in PasteBounce.</string>
+    <string name="not_saved">Your phone couldn\'t save it</string>
+    <string name="not_saved_detail">Check that your phone has enough free space, then try again. It\'s still waiting on your PC.</string>
     <string name="phone_too_old">Update PasteBounce</string>
     <string name="phone_too_old_detail">This version is too old for the one on your PC. Update the app, then try again.</string>
     <string name="pc_too_old">Update PasteBounce on your PC</string>

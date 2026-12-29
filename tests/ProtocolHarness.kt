@@ -424,11 +424,37 @@ private fun run(pc: PcApp, work: File) {
     check("only the picture itself is kept", true) { after < before + 36 + photo.size / 1_000_000 + 15 }
     check("until something else is copied", true) { replaced < before + 15 }
 
+    println("\nNames that are already taken")
+    fun inFolder(stem: String): Map<String, String> {
+        val found = pc.received.listFiles()!!.filter { it.name.startsWith(stem, ignoreCase = true) }
+        return found.associate { it.name to if (it.isFile) it.readText() else "(folder)" }
+    }
+    val allFour = mapOf("same.txt" to "was here", "same (2).txt" to "first", "same (3).txt" to "second", "SAME (4).TXT" to "third")
+    check("what is already there stays the way it is", allFour) {
+        File(pc.received, "same.txt").writeText("was here")
+        send("same.txt" to "first".toByteArray(), "same.txt" to "second".toByteArray(), "SAME.TXT" to "third".toByteArray())
+        inFolder("same")
+    }
+    check("also if it's open in another program", mapOf("open.txt" to "", "open (2).txt" to "new")) {
+        File(pc.received, "open.txt").outputStream().use { send("open.txt" to "new".toByteArray()) }
+        inFolder("open")
+    }
+    check("also if it's a folder", mapOf("folder.txt" to "(folder)", "folder (2).txt" to "new")) {
+        File(pc.received, "folder.txt").mkdirs()
+        send("folder.txt" to "new".toByteArray())
+        inFolder("folder")
+    }
+    check("100 times the same name", (0 until 100).map { "$it" }.toSet()) {
+        send(*Array(100) { "often.txt" to "$it".toByteArray() })
+        inFolder("often").values.toSet()
+    }
+
     println("\nPC to phone")
     check("nothing is waiting", 0) { connect().use { it.list().items.size } }
     check("one file through Send to", 0) { pc.send(file("report é.pdf", text)) }
     check("it is collected unchanged", "hello") { connect().use { collect(it)["report é.pdf"]?.decodeToString() } }
     check("and only once", 0) { connect().use { it.list().items.size } }
+    check("the same file again, because it was sent again", "hello") { pc.send(File(work, "report é.pdf")); connect().use { collect(it)["report é.pdf"]?.decodeToString() } }
     val several = listOf(file("1.png", png), file("2.txt", text), file("empty.txt", ByteArray(0)))
     check("several files", 0) { pc.send(*several.toTypedArray()) }
     check("all are collected unchanged", true) { connect().use { c -> collect(c).let { got -> got.size == 3 && several.all { got[it.name]!!.contentEquals(it.readBytes()) } } } }
