@@ -55,7 +55,7 @@ namespace PasteBounce
             menu.Items.Add(new ToolStripMenuItem("Open " + App.Name, null, delegate { ShowWindow(); }) { Font = new Font(menu.Font, FontStyle.Bold) });
             menu.Items.Add("Quit", null, delegate { Quit(); });
 
-            _tray = new NotifyIcon { Icon = AppIcon, Text = App.Name, ContextMenuStrip = menu, Visible = true };
+            _tray = new NotifyIcon { Icon = TrayIcon() ?? AppIcon, Text = App.Name, ContextMenuStrip = menu, Visible = true };
             _tray.DoubleClick += delegate { ShowWindow(); };
             _tray.BalloonTipClicked += delegate { if (_balloonClicked != null) _balloonClicked(); };
 
@@ -83,6 +83,20 @@ namespace PasteBounce
             if (Settings.FirstRun || order.Command == "" || (ListenProblem != null && order.Command != App.StartupCommand)) ShowWindow();
             else if (order.Command == App.StartupCommand && ListenProblem != null) Tell("Phones can't connect", ListenProblem, ShowWindow);
             if (order.Command != "") Handle(order);
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr LoadImage(IntPtr module, IntPtr name, uint type, int width, int height, uint flags);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr GetModuleHandle(string name);
+
+        /// <summary>The size drawn for the taskbar. Shrinking the big icon would make it blurry.</summary>
+        private static Icon TrayIcon()
+        {
+            const int appIcon = 32512, icon = 1, shared = 0x8000;
+            Size size = SystemInformation.SmallIconSize;
+            IntPtr handle = LoadImage(GetModuleHandle(null), (IntPtr)appIcon, icon, size.Width, size.Height, shared);
+            return handle == IntPtr.Zero ? null : Icon.FromHandle(handle);
         }
 
         /// <summary>From this launch, or passed on by a second one. Returns what went wrong, or nothing.</summary>

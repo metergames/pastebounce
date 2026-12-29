@@ -153,7 +153,6 @@
 
             <TextView
                 style="@style/FieldLabel"
-                tools:ignore="LabelFor"
                 android:labelFor="@+id/host"
                 android:text="@string/label_host" />
 
@@ -161,13 +160,13 @@
                 android:id="@id/host"
                 style="@style/Field"
                 android:hint="@string/hint_host"
+                tools:ignore="LabelFor"
                 android:imeOptions="actionNext"
                 android:importantForAutofill="no"
                 android:inputType="textUri" />
 
             <TextView
                 style="@style/FieldLabel"
-                tools:ignore="LabelFor"
                 android:labelFor="@+id/port"
                 android:text="@string/label_port" />
 
@@ -180,7 +179,6 @@
 
             <TextView
                 style="@style/FieldLabel"
-                tools:ignore="LabelFor"
                 android:labelFor="@+id/code"
                 android:text="@string/label_code" />
 
@@ -188,6 +186,7 @@
                 android:id="@id/code"
                 style="@style/Field"
                 android:hint="@string/hint_code"
+                tools:ignore="LabelFor"
                 android:imeOptions="actionDone"
                 android:importantForAutofill="no"
                 android:inputType="textCapCharacters|textNoSuggestions"

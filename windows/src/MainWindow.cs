@@ -12,7 +12,7 @@ namespace PasteBounce
     /// <summary>Three pages: what is waiting for the phone, what to type on the phone, and the few options there are.</summary>
     internal sealed class MainWindow : Form
     {
-        private static readonly Color Accent = Color.FromArgb(0x1F, 0x5F, 0xD6);
+        private static readonly Color Accent = Color.FromArgb(0x25, 0x63, 0xEB);
         private static readonly Color Soft = Color.FromArgb(0xE9, 0xF0, 0xFD);
         private static readonly Color Muted = Color.FromArgb(0x5C, 0x63, 0x70);
 
@@ -69,6 +69,7 @@ namespace PasteBounce
             _banner.Controls.Add(_bannerButton, 1, 0);
 
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -151,6 +152,7 @@ namespace PasteBounce
             bottom.Controls.Add(_remove, 1, 0);
 
             var page = new TableLayoutPanel { ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
+            page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); // Long texts wrap instead of widening the page.
             page.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             page.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             page.RowStyles.Add(new RowStyle(SizeType.AutoSize));
