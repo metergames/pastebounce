@@ -93,6 +93,7 @@
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
     <string name="open">Open</string>
+    <string name="update">Update</string>
     <string name="share">Share</string>
     <string name="copy">Copy</string>
 
@@ -123,7 +124,10 @@
     <string name="fail_offline">Your phone isn\'t connected to any network right now.</string>
     <string name="fail_wrong_code">Your PC refused the pairing code. Copy it from the PasteBounce window on your PC into Connection settings.</string>
     <string name="fail_not_pastebounce">Something answered at that address, but not as your PC. Check the address and port in Connection settings. On your PC, check Settings &gt; Connection in PasteBounce.</string>
-    <string name="fail_version">The versions don\'t match. Update PasteBounce on your phone and on your PC.</string>
+    <string name="phone_too_old">Update PasteBounce</string>
+    <string name="phone_too_old_detail">This version is too old for the one on your PC. Update the app, then try again.</string>
+    <string name="pc_too_old">Update PasteBounce on your PC</string>
+    <string name="pc_too_old_detail">The version on your PC is too old for this. Open PasteBounce there, go to Settings and click Check now. Then try again.</string>
     <string name="fail_refused">Your PC is on, but PasteBounce isn\'t running on it, or it uses a different port than %1$d.</string>
     <string name="fail_unreachable">Your PC didn\'t answer at %1$s. Check that it\'s awake, that your phone is on the same network, and that the address is still the one in the PasteBounce window.</string>
     <string name="fail_unreachable_vpn">Your PC didn\'t answer at %1$s. Check that it\'s awake and that your VPN lets TCP port %2$d through to it.</string>

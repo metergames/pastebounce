@@ -6,6 +6,10 @@
 //
 // It starts its own copy of the PC app with its own settings, so a copy you use yourself is left alone.
 // It does replace what is on your clipboard.
+//
+// With "--older <first PasteBounce.exe> <second PasteBounce.exe>" it only checks what has to keep working between
+// versions: this phone code with the first one, which is then updated to the second one. Later versions run this too,
+// from the tag of an older release, so these arguments have to stay. See .github/try-older-versions.sh.
 
 import com.metergames.pastebounce.Outcome
 import com.metergames.pastebounce.PcClient
@@ -77,16 +81,21 @@ private class Endless(private val until: Long, private val thenFail: Boolean) : 
 }
 
 /** A copy of the PC app that belongs to this test. */
-private class PcApp(private val exe: String) {
+private class PcApp(private var exe: String) {
     val dir: File = Files.createTempDirectory("pastebounce-test").toFile()
     val received = File(dir, "received")
     val port = ServerSocket(0).use { it.localPort }
     val code: String
-    private val process: Process
+    private var process: Process
 
     init {
         File(dir, "settings.ini").writeText("port=$port\r\nfolder=$received\r\n")
-        process = start("--startup")
+        process = listen()
+        code = File(dir, "settings.ini").readLines().first { it.startsWith("code=") }.removePrefix("code=")
+    }
+
+    private fun listen(): Process {
+        val started = start("--startup")
         val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
         while (true) {
             try { Socket("127.0.0.1", port).close(); break } catch (e: IOException) {
@@ -94,7 +103,15 @@ private class PcApp(private val exe: String) {
                 Thread.sleep(100)
             }
         }
-        code = File(dir, "settings.ini").readLines().first { it.startsWith("code=") }.removePrefix("code=")
+        return started
+    }
+
+    /** Goes on with another version of the app and the same settings, like an update does. */
+    fun updateTo(newer: String) {
+        launch("--quit")
+        process.waitFor(20, TimeUnit.SECONDS)
+        exe = newer
+        process = listen()
     }
 
     private fun start(vararg args: String): Process = ProcessBuilder(exe, *args).apply { environment()["PASTEBOUNCE_CONFIG"] = dir.path }.start()
@@ -103,6 +120,9 @@ private class PcApp(private val exe: String) {
     fun launch(vararg args: String): Int = start(*args).run {
         if (!waitFor(20, TimeUnit.SECONDS)) { destroyForcibly(); -1 } else exitValue()
     }
+
+    /** An encrypted connection without the rest of the phone app. */
+    fun encrypted(): SSLSocket = SSLContext.getInstance("TLS").apply { init(null, arrayOf(Anyone), null) }.socketFactory.createSocket("127.0.0.1", port) as SSLSocket
 
     /** What the app keeps for itself, in MB. */
     fun memory(): Long = ProcessBuilder("powershell", "-NoProfile", "-Command", "(Get-Process -Id ${process.pid()}).PrivateMemorySize64")
@@ -196,8 +216,14 @@ private class Tap(private val target: Int) : AutoCloseable {
     override fun close() = server.close()
 }
 
+private object Anyone : X509TrustManager {
+    override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>?, authType: String?) = Unit
+    override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>?, authType: String?) = Unit
+    override fun getAcceptedIssuers() = emptyArray<java.security.cert.X509Certificate>()
+}
+
 /** Someone in the middle who shows the phone a certificate of their own and passes on everything else. */
-private class Impostor(private val target: Int, private val lie: Boolean) : AutoCloseable {
+private class Impostor(private val target: Int, private val lie: Boolean, private val newest: Int? = null, private val oldest: Int? = null) : AutoCloseable {
     private val context: SSLContext
     private val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
     val port = server.localPort
@@ -215,12 +241,7 @@ private class Impostor(private val target: Int, private val lie: Boolean) : Auto
         val keys = KeyStore.getInstance("PKCS12").apply { store.inputStream().use { load(it, password.toCharArray()) } }
         store.parentFile.deleteRecursively()
         val managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(keys, password.toCharArray()) }.keyManagers
-        val anything = object : X509TrustManager {
-            override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>?, authType: String?) = Unit
-            override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>?, authType: String?) = Unit
-            override fun getAcceptedIssuers() = emptyArray<java.security.cert.X509Certificate>()
-        }
-        context = SSLContext.getInstance("TLS").apply { init(managers, arrayOf(anything), null) }
+        context = SSLContext.getInstance("TLS").apply { init(managers, arrayOf(Anyone), null) }
         thread(isDaemon = true) {
             while (!server.isClosed) {
                 val phone = try { server.accept() } catch (_: IOException) { break }
@@ -233,10 +254,14 @@ private class Impostor(private val target: Int, private val lie: Boolean) : Auto
         val phone = context.socketFactory.createSocket(raw, null, raw.port, true) as SSLSocket
         phone.useClientMode = false
         val pc = context.socketFactory.createSocket("127.0.0.1", target) as SSLSocket
+        // Greets like the real PC, or like another version of it.
+        val greeting = pc.inputStream.readNBytes(22)
+        newest?.let { greeting[4] = it.toByte() }
+        oldest?.let { greeting[5] = it.toByte() }
+        phone.outputStream.write(greeting)
         if (lie) {
-            // Greets like the real PC, then claims that the code was right.
-            phone.outputStream.write(pc.inputStream.readNBytes(21))
-            phone.inputStream.readNBytes(48)
+            // Claims that the code was right.
+            phone.inputStream.readNBytes(50)
             phone.outputStream.write(byteArrayOf(1) + ByteArray(32) + byteArrayOf(0, 2) + "PC".toByteArray())
             return
         }
@@ -250,11 +275,16 @@ private class Impostor(private val target: Int, private val lie: Boolean) : Auto
 
 fun main(args: Array<String>) {
     System.setOut(PrintStream(FileOutputStream(FileDescriptor.out), true, Charsets.UTF_8))
-    val exe = args.singleOrNull()?.takeIf { File(it).isFile } ?: run { println("Usage: <path to PasteBounce.exe>. Build it first."); exitProcess(2) }
-    val pc = PcApp(exe)
+    val older = args.firstOrNull() == "--older"
+    val exes = args.drop(if (older) 1 else 0)
+    if (exes.size != (if (older) 2 else 1) || !exes.all { File(it).isFile }) {
+        println("Usage: <path to PasteBounce.exe>, or --older <first> <second>. Build it first.")
+        exitProcess(2)
+    }
+    val pc = PcApp(exes[0])
     val work = Files.createTempDirectory("pastebounce-files").toFile()
     try {
-        run(pc, work)
+        if (older) older(pc, exes[1], work) else run(pc, work)
     } finally {
         pc.stop()
         work.deleteRecursively()
@@ -263,26 +293,71 @@ fun main(args: Array<String>) {
     exitProcess(if (failures == 0) 0 else 1)
 }
 
+private const val HOST = "127.0.0.1"
+
+private fun connect(pc: PcApp, code: String = pc.code, port: Int = pc.port, id: String = PHONE_A, name: String = NAME_A) =
+    PcClient(HOST, port, code, id, name).also { try { it.connect(5000) } catch (e: IOException) { it.close(); throw e } }
+
+private fun send(pc: PcApp, vararg files: Pair<String, ByteArray>): Outcome = connect(pc).use { c ->
+    c.begin(files.size)
+    for ((name, bytes) in files) c.sendFile(name, bytes.size.toLong(), bytes.inputStream()) {}
+    c.finish()
+}
+
+private fun sendText(pc: PcApp, text: String): Outcome = connect(pc).use { it.begin(1); it.sendText(text); it.finish() }
+
+/** Collects like the phone does: save, then confirm. */
+private fun collect(c: PcClient): Map<String, ByteArray> = c.list().items.associate { item ->
+    val bytes = ByteArrayOutputStream().also { c.get(item.id, it) {} }.toByteArray()
+    c.done(item.id)
+    (if (item.isText) "(text)" else item.name) to bytes
+}
+
+private fun picture(width: Int, height: Int): ByteArray = ByteArrayOutputStream().also {
+    val image = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
+    image.createGraphics().apply { color = Color(37, 99, 235); fillRect(0, 0, width, height); dispose() }
+    ImageIO.write(image, "png", it)
+}.toByteArray()
+
+/** Everything that two versions of the apps can do together, no matter which of the two was updated first. */
+private fun older(pc: PcApp, newer: String, work: File) {
+    fun file(name: String, text: String) = File(work, name).apply { writeText(text) }
+
+    fun everything(round: String) {
+        check("connect", true) { connect(pc).use { it.pcName.isNotEmpty() } }
+        check("the wrong code is refused", "WrongCodeException") { connect(pc, code = "AAAA-AAAA-AAAA-AAAA") }
+        check("text", Outcome.TEXT_COPIED) { sendText(pc, "Text $round") }
+        check("a picture", Outcome.IMAGE_COPIED) { send(pc, "Picture.png" to picture(1080, 2400)) }
+        check("two files", Outcome.FILES_COPIED) { send(pc, "$round-1.txt" to "one".toByteArray(), "$round-2.txt" to "two".toByteArray()) }
+        check("they arrived unchanged", listOf("one", "two")) { listOf("$round-1.txt", "$round-2.txt").map { File(pc.received, it).readText() } }
+        check("the phone hears about something new", mapOf("$round.txt" to "for the phone")) {
+            connect(pc).use { c ->
+                val revision = c.list().revision
+                val heard = CompletableFuture.runAsync { c.waitForChange(revision) }
+                pc.send(file("$round.txt", "for the phone"))
+                heard.get(5, TimeUnit.SECONDS)
+                collect(c).mapValues { it.value.decodeToString() }
+            }
+        }
+        check("and collects it only once", 0) { connect(pc).use { it.list().items.size } }
+    }
+
+    println("\nWith the first PC app")
+    everything("before")
+    check("something is left waiting", 0) { pc.send(file("left.txt", "still here")) }
+
+    println("\nAfter updating the PC app")
+    check("the PC app starts with the old settings", Unit) { pc.updateTo(newer) }
+    check("the phone is still paired, and nothing is lost", "still here") { connect(pc).use { collect(it)["left.txt"]?.decodeToString() } }
+    everything("after")
+}
+
 private fun run(pc: PcApp, work: File) {
-    val host = "127.0.0.1"
-    fun connect(code: String = pc.code, port: Int = pc.port, id: String = PHONE_A, name: String = NAME_A) =
-        PcClient(host, port, code, id, name).also { try { it.connect(5000) } catch (e: IOException) { it.close(); throw e } }
-
-    fun send(vararg files: Pair<String, ByteArray>): Outcome = connect().use { c ->
-        c.begin(files.size)
-        for ((name, bytes) in files) c.sendFile(name, bytes.size.toLong(), bytes.inputStream()) {}
-        c.finish()
-    }
-
-    /** Collects like the phone does: save, then confirm. */
-    fun collect(c: PcClient): Map<String, ByteArray> = c.list().items.associate { item ->
-        val bytes = ByteArrayOutputStream().also { c.get(item.id, it) {} }.toByteArray()
-        c.done(item.id)
-        (if (item.isText) "(text)" else item.name) to bytes
-    }
+    fun connect(code: String = pc.code, port: Int = pc.port, id: String = PHONE_A, name: String = NAME_A) = connect(pc, code, port, id, name)
+    fun send(vararg files: Pair<String, ByteArray>) = send(pc, *files)
 
     /** Everything the PC answers to someone who doesn't use TLS, until it hangs up or two seconds have passed. */
-    fun unencrypted(hello: ByteArray): ByteArray = Socket(host, pc.port).use { s ->
+    fun unencrypted(hello: ByteArray): ByteArray = Socket(HOST, pc.port).use { s ->
         s.soTimeout = 2000
         s.getOutputStream().write(hello)
         val heard = ByteArrayOutputStream()
@@ -293,11 +368,7 @@ private fun run(pc: PcApp, work: File) {
     fun file(name: String, bytes: ByteArray) = File(work, name).apply { parentFile.mkdirs(); writeBytes(bytes) }
     fun clipboard(flavor: DataFlavor): Any? = Toolkit.getDefaultToolkit().systemClipboard.getData(flavor)
 
-    val png = ByteArrayOutputStream().also {
-        val image = BufferedImage(1080, 2400, BufferedImage.TYPE_INT_RGB)
-        image.createGraphics().apply { color = Color(37, 99, 235); fillRect(0, 0, 1080, 2400); dispose() }
-        ImageIO.write(image, "png", it)
-    }.toByteArray()
+    val png = picture(1080, 2400)
     val text = "hello".toByteArray()
 
     println("Pairing")
@@ -482,11 +553,27 @@ private fun run(pc: PcApp, work: File) {
         // Makes sure that the search itself works.
         check("the search would have found it", true) {
             Tap(ServerSocket(0).also { s -> thread(isDaemon = true) { s.accept().getInputStream().readBytes() } }.localPort).use { plain ->
-                Socket(host, plain.port).use { it.getOutputStream().write("x$SECRET".toByteArray()); Thread.sleep(300) }
+                Socket(HOST, plain.port).use { it.getOutputStream().write("x$SECRET".toByteArray()); Thread.sleep(300) }
                 plain.contains("MARKER")
             }
         }
     }
+
+    println("\nOther versions")
+    fun greetedBy(newest: Int, oldest: Int) = Impostor(pc.port, lie = false, newest, oldest).use { connect(port = it.port) }
+    check("a PC app that is too old", "PcTooOldException") { greetedBy(newest = 2, oldest = 1) }
+    check("a PC app that has left this phone behind", "PhoneTooOldException") { greetedBy(newest = 200, oldest = 200) }
+    check("a newer PC app that still knows this one", "WrongCodeException") { greetedBy(newest = 200, oldest = 3) } // Got as far as the code.
+
+    /** What the PC app says to a phone with these versions and a wrong code: 2, or nothing at all if it hangs up before that. */
+    fun answerTo(newest: Int, oldest: Int): Int = pc.encrypted().use { phone ->
+        phone.inputStream.readNBytes(22)
+        phone.outputStream.write(byteArrayOf(newest.toByte(), oldest.toByte()) + ByteArray(48))
+        phone.inputStream.read()
+    }
+    check("a phone app that is too old", -1) { answerTo(newest = 2, oldest = 1) }
+    check("a phone app that has left this PC behind", -1) { answerTo(newest = 200, oldest = 200) }
+    check("a newer phone app that still knows this one", 2) { answerTo(newest = 200, oldest = 3) }
 
     println("\nUpdates")
     Shop().use { shop ->
@@ -512,7 +599,7 @@ private fun run(pc: PcApp, work: File) {
 
     println("\nStaying available")
     check("still works after 20 idle clients", true) {
-        List(20) { Socket(host, pc.port) }.forEach { it.close() }
+        List(20) { Socket(HOST, pc.port) }.forEach { it.close() }
         Thread.sleep(500)
         connect().use { it.pcName.isNotEmpty() }
     }

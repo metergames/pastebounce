@@ -33,7 +33,7 @@ jobs:
         env:
           IS_PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
         run: |
-          both='^(tests/|\.github/workflows/|\.editorconfig|\.gitattributes)'
+          both='^(tests/|\.github/|\.editorconfig|\.gitattributes)'
           files=$(git diff --name-only HEAD^1 HEAD)
           for part in pc phone; do
             [ $part = pc ] && own='^windows/' || own='^android/'
@@ -75,6 +75,55 @@ jobs:
       - name: "Both directions, with the real PC app (cd android, gradlew.bat :transfer-test:run)"
         working-directory: android
         run: ./gradlew.bat :transfer-test:run --console=plain
+
+  # People update their PC and their phone on different days. These two jobs try this commit with what they already have.
+  older:
+    name: Works with older versions
+    needs: changes
+    if: needs.changes.outputs.pc == 'true' || needs.changes.outputs.phone == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: "What the apps say to each other (node .github/versions.mjs check)"
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IS_PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # Asked for each time, so that the check can simply be run again after adding the label.
+          if [ "$IS_PULL_REQUEST" = true ]; then LABELS=$(gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels" --jq 'map(.name) | join(",")'); export LABELS; fi
+          node .github/versions.mjs check
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: "Both apps with released versions of the other one (.github/try-older-versions.sh)"
+        shell: bash
+        run: bash .github/try-older-versions.sh
+
+  update:
+    name: The PC app updates itself
+    needs: changes
+    if: needs.changes.outputs.pc == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: "From the last release to this commit (.github/try-update.sh)"
+        shell: bash
+        run: bash .github/try-update.sh
 
   phone:
     name: Phone app
@@ -211,7 +260,7 @@ jobs:
 
   all-checks:
     if: always()
-    needs: [changes, pc, transfer, phone, emulator, codeql, dependencies, secrets]
+    needs: [changes, pc, transfer, older, update, phone, emulator, codeql, dependencies, secrets]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

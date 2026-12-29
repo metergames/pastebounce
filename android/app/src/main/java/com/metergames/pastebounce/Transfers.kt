@@ -15,9 +15,9 @@ data class Progress(
     val failed: Boolean = false,
     /** Another VPN is on. Only the person holding the phone can say whether to replace it. */
     val askToSwitchVpn: Boolean = false,
-    /** Something came from the PC. */
-    val arrived: Boolean = false,
-    /** Opens what arrived. */
+    /** Also shown on the main screen: something came from the PC, or one of the two apps has to be updated. */
+    val worthTelling: Boolean = false,
+    /** Opens what arrived, or after a failure the page with the newest version. */
     val open: Intent? = null
 )
 

@@ -63,7 +63,7 @@ class Connector(private val context: Context) {
             try {
                 return dial(if (mayUseVpn && !someVpnIsOn) 1500 else 5000)
             } catch (e: IOException) {
-                val somethingAnswered = e is WrongCodeException || e is OtherVersionException
+                val somethingAnswered = e is WrongCodeException || e is TooOldException
                 if (!mayUseVpn || somethingAnswered || cancelled()) throw e
             }
         }
@@ -87,7 +87,7 @@ class Connector(private val context: Context) {
             try {
                 return dial(4000)
             } catch (e: IOException) {
-                if (e is WrongCodeException || e is OtherVersionException || System.nanoTime() > deadline) throw e
+                if (e is WrongCodeException || e is TooOldException || System.nanoTime() > deadline) throw e
                 Thread.sleep(400)
             }
         }
@@ -108,7 +108,8 @@ class Connector(private val context: Context) {
             is CancelledException -> context.getString(R.string.cancelled)
             is WrongCodeException -> context.getString(R.string.fail_wrong_code)
             is NotPasteBounceException -> context.getString(R.string.fail_not_pastebounce)
-            is OtherVersionException -> context.getString(R.string.fail_version)
+            is PhoneTooOldException -> context.getString(R.string.phone_too_old_detail)
+            is PcTooOldException -> context.getString(R.string.pc_too_old_detail)
             is OtherVpnException -> context.getString(R.string.other_vpn_detail, prefs.vpnName)
             is ConnectException, is SocketTimeoutException, is NoRouteToHostException -> when {
                 "ECONNREFUSED" in text -> context.getString(R.string.fail_refused, prefs.port)

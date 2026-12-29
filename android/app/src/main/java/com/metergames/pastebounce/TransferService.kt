@@ -108,13 +108,23 @@ class TransferService : Service() {
             // What was sent has arrived. Anything that couldn't be collected is still waiting on the PC.
             if (sent) return
             val cancelled = Transfers.isCancelled(id)
+            val title = when {
+                cancelled -> if (job == Job.SEND) R.string.not_sent else R.string.no_connection
+                e is OtherVpnException -> R.string.other_vpn
+                e is PhoneTooOldException -> R.string.phone_too_old
+                e is PcTooOldException -> R.string.pc_too_old
+                job == Job.SEND -> R.string.not_sent
+                else -> R.string.no_connection
+            }
             report(
                 Progress(
-                    getString(if (e is OtherVpnException && !cancelled) R.string.other_vpn else if (job == Job.SEND) R.string.not_sent else R.string.no_connection),
+                    getString(title),
                     if (cancelled) getString(R.string.cancelled) else connector.explain(e),
                     done = true,
                     failed = true,
-                    askToSwitchVpn = e is OtherVpnException && !cancelled
+                    askToSwitchVpn = e is OtherVpnException && !cancelled,
+                    worthTelling = e is TooOldException && !cancelled,
+                    open = if (e is PhoneTooOldException && !cancelled) newestVersion(this) else null
                 )
             )
         } finally {
@@ -193,7 +203,7 @@ class TransferService : Service() {
             listOfNotNull(Arrivals.where(this, got.items), got.problem).joinToString("\n"),
             1000,
             done = true,
-            arrived = true,
+            worthTelling = true,
             open = Arrivals.opener(this, got.items)
         )
         got.problem != null -> Progress(getString(R.string.not_collected), got.problem, done = true, failed = true)

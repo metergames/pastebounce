@@ -64,14 +64,15 @@ async function connect() {
     buffer = buffer.subarray(count)
     return bytes
   }
-  const greeting = await read(21)
+  const greeting = await read(22)
   if (greeting.subarray(0, 4).toString() !== 'PBNC') throw new Error('Something else is listening.')
   const certificate = createHash('sha256').update(socket.getPeerCertificate().raw).digest()
   const mac = (role, ...parts) => createHmac('sha256', code).update(Buffer.concat([Buffer.from(role), certificate, ...parts])).digest()
   const nonce = randomBytes(16)
-  socket.write(Buffer.concat([nonce, mac('client', greeting.subarray(5), nonce)]))
+  // Claims to speak every version. It only uses what has been there since version 3, so it can talk to any PC app.
+  socket.write(Buffer.concat([Buffer.from([255, 3]), nonce, mac('client', greeting.subarray(6), nonce)]))
   if ((await read(1))[0] !== 1) throw new Error('The pairing code was refused.')
-  if (!(await read(32)).equals(mac('server', nonce, greeting.subarray(5)))) throw new Error('The PC app could not prove that it knows the code.')
+  if (!(await read(32)).equals(mac('server', nonce, greeting.subarray(6)))) throw new Error('The PC app could not prove that it knows the code.')
   await read((await read(2)).readUInt16BE())
   socket.write(Buffer.concat([phoneId, Buffer.from([0, 5]), Buffer.from('Phone'), Buffer.from([2])])) // And ask for the list.
   const revision = (await read(12)).subarray(0, 8)

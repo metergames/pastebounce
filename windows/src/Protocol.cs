@@ -7,7 +7,7 @@ using System.Text;
 namespace PasteBounce
 {
     /// <summary>
-    /// Wire format, version 2. PcClient.kt is the other half: change both together and raise the version byte.
+    /// Wire format, version 3. PcClient.kt is the other half. How to change it without breaking anything: CONTRIBUTING.md.
     ///
     /// The phone always connects to the PC, never the reverse. Everything below travels inside TLS 1.2 or 1.3.
     /// There is no unencrypted mode. All integers are big-endian; "str" is uint16 length + UTF-8.
@@ -16,10 +16,15 @@ namespace PasteBounce
     /// its own it proves nothing. Mixing it into both proofs is what stops someone in the middle: their certificate
     /// is a different one, so the proofs no longer match. (Same idea as "tls-server-end-point" in RFC 5929.)
     ///
-    ///   PC    -> phone  "PBNC" 0x02 nonceS[16]
-    ///   phone -> PC     nonceC[16] HMAC(code, "client" cert nonceS nonceC)[32]
+    ///   PC    -> phone  "PBNC" newest oldest nonceS[16]
+    ///   phone -> PC     newest oldest nonceC[16] HMAC(code, "client" cert nonceS nonceC)[32]
     ///   PC    -> phone  1 HMAC(code, "server" cert nonceC nonceS)[32] str(pc name)   or   2 = wrong code
     ///   phone -> PC     phone id[16] str(phone name)
+    ///
+    /// "newest" and "oldest" are one byte each: the versions of this format that the sender speaks. The PC app and the
+    /// phone app are updated on different days, so both then use the newest version that both know. If there is none, the
+    /// phone hangs up and says which app has to be updated. These two lines can never change, or an old app couldn't even
+    /// tell that it is old.
     ///
     /// Then the phone sends any number of requests, one at a time, and closes the connection when it is done:
     ///
@@ -41,7 +46,11 @@ namespace PasteBounce
     /// </summary>
     internal static class Protocol
     {
-        public static readonly byte[] Magic = { (byte)'P', (byte)'B', (byte)'N', (byte)'C', 2 };
+        public static readonly byte[] Magic = { (byte)'P', (byte)'B', (byte)'N', (byte)'C' };
+        /// <summary>Goes up by one, at most once per release, when something is added.</summary>
+        public const byte Newest = 3;
+        /// <summary>Raising this locks out everyone who hasn't updated yet. Only for security, or when there is no other way.</summary>
+        public const byte Oldest = 3;
         public const int NonceLength = 16;
         public const int MacLength = 32;
         public const int IdLength = 16;
@@ -138,6 +147,7 @@ namespace PasteBounce
         public static void Refuse(Stream net, string error) { Answer(net, s => { s.WriteByte(0); WriteString(s, error); }); }
     }
 
+    /// <summary>PcClient.kt says which version each one came with. Numbers are never used again for something else.</summary>
     internal enum Request : byte { Send = 1, List = 2, Get = 3, Done = 4, Wait = 5 }
 
     /// <summary>What ended up on the clipboard. Sent back so the phone can say it.</summary>

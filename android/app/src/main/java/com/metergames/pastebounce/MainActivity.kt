@@ -44,7 +44,7 @@ class MainActivity : Activity() {
         onTap(R.id.help) { browse(getString(R.string.website)) }
         onTap(R.id.privacy) { browse(getString(R.string.privacy_page)) }
         onTap(R.id.source) { browse(getString(R.string.source_page)) }
-        onTap(R.id.version) { browse(if (cameFromGooglePlay()) PLAY_PAGE + packageName else getString(R.string.releases_page)) }
+        onTap(R.id.version) { runCatching { startActivity(newestVersion(this)) } }
         text(R.id.version, getString(R.string.version, packageManager.getPackageInfo(packageName, 0).versionName))
         onTap(R.id.connectionToggle) {
             showConnection = !showConnection
@@ -91,7 +91,7 @@ class MainActivity : Activity() {
             ReceiveService.sync(this)
         }
         Transfers.watch(Transfers.QUIET) {
-            showArrived(it)
+            tell(it)
             refresh()
         }
     }
@@ -153,9 +153,9 @@ class MainActivity : Activity() {
         updating = false
     }
 
-    private fun showArrived(p: Progress) {
-        show(R.id.arrived, p.arrived)
-        if (!p.arrived) return
+    private fun tell(p: Progress) {
+        show(R.id.arrived, p.worthTelling)
+        if (!p.worthTelling) return
         text(R.id.arrivedTitle, p.title)
         text(R.id.arrivedDetail, p.detail)
         val card = findViewById<View>(R.id.arrived)
@@ -315,23 +315,11 @@ class MainActivity : Activity() {
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 
-    /** Google Play updates its own copies. Everyone else gets theirs from GitHub. */
-    @Suppress("DEPRECATION")
-    private fun cameFromGooglePlay(): Boolean {
-        val installer = if (Build.VERSION.SDK_INT >= 30) {
-            packageManager.getInstallSourceInfo(packageName).installingPackageName
-        } else {
-            packageManager.getInstallerPackageName(packageName)
-        }
-        return installer == "com.android.vending"
-    }
-
     private fun browse(address: String) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address))) }.onFailure { toast(address) }
     }
 
     private companion object {
-        const val PLAY_PAGE = "https://play.google.com/store/apps/details?id="
         const val PICK = 1
         const val VPN_APPROVAL = 2
     }

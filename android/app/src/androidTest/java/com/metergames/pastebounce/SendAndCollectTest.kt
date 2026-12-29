@@ -106,6 +106,48 @@ class SendAndCollectTest {
         assertTrue(pc.received.isEmpty())
     }
 
+    // ---- Versions ----
+
+    @Test fun anOldPhoneAppOffersItsUpdate() {
+        StandInPc(CODE, newest = 200, oldest = 200).use { newPc ->
+            Prefs(context).port = newPc.port
+            val sheet = open(TransferActivity::class.java, TransferActivity.forJob(context, TransferService.Job.COLLECT))
+            waitFor("the reason") { textOf(sheet, R.id.title) == context.getString(R.string.phone_too_old) }
+            assertEquals("Update", textOf(sheet, R.id.action))
+            val main = open(MainActivity::class.java, Intent(context, MainActivity::class.java))
+            waitFor("the main screen to say so") { textOf(main, R.id.arrivedTitle) == context.getString(R.string.phone_too_old) }
+        }
+    }
+
+    @Test fun anOldPcAppIsNamed() {
+        StandInPc(CODE, newest = 2, oldest = 1).use { oldPc ->
+            Prefs(context).port = oldPc.port
+            val sheet = open(TransferActivity::class.java, TransferActivity.forJob(context, TransferService.Job.COLLECT))
+            waitFor("the reason") { textOf(sheet, R.id.title) == context.getString(R.string.pc_too_old) }
+        }
+    }
+
+    /** What version 1.0.0 stored on people's phones. If this breaks, an update makes them set up everything again. */
+    @Test fun settingsOfTheFirstVersionStillWork() {
+        val id = "0123456789abcdef0123456789abcdef"
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().clear()
+            .putString("host", "192.168.1.20").putInt("port", 45821).putString("code", "ABCD-EFGH-JKMN-PQRS").putString("pcName", "DESKTOP").putString("phoneId", id)
+            .putBoolean("receiveAutomatically", true).putBoolean("autoVpn", true).putBoolean("vpnOffAfter", false).putBoolean("alwaysSwitchVpn", true)
+            .putString("vpnId", "profile").putString("vpnName", "Home").putString("saved", "a,b")
+            .commit()
+        val prefs = Prefs(context)
+        assertTrue(prefs.isSetUp)
+        assertEquals("192.168.1.20", prefs.host)
+        assertEquals(45821, prefs.port)
+        assertEquals("ABCD-EFGH-JKMN-PQRS", prefs.code)
+        assertEquals("DESKTOP", prefs.pcName)
+        assertEquals(id, prefs.phoneId)
+        assertTrue(prefs.receiveAutomatically && prefs.autoVpn && !prefs.vpnOffAfter && prefs.alwaysSwitchVpn)
+        assertEquals("profile", prefs.vpnId)
+        assertEquals("Home", prefs.vpnName)
+        assertTrue(prefs.isSaved("a") && prefs.isSaved("b") && !prefs.isSaved("c"))
+    }
+
     // ---- Helpers ----
 
     private fun <T : Activity> open(type: Class<T>, intent: Intent): Activity {

@@ -112,7 +112,7 @@ open class TransferActivity : Activity() {
             actionButton.setText(if (job == Job.SEND) R.string.switch_and_send else R.string.switch_and_get)
             actionButton.setOnClickListener { switchVpn() }
         } else if (p.open != null) {
-            actionButton.setText(R.string.open)
+            actionButton.setText(if (p.failed) R.string.update else R.string.open)
             actionButton.setOnClickListener {
                 runCatching { startActivity(p.open) }
                 finish()

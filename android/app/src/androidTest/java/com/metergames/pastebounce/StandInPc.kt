@@ -27,7 +27,7 @@ import kotlin.concurrent.thread
  * Just enough of the PC app to test the phone app on an emulator, because the real one only runs on Windows.
  * The wire format is described in Protocol.cs, and tests/ProtocolHarness.kt checks it against the real PC app.
  */
-class StandInPc(private val code: String) : AutoCloseable {
+class StandInPc(private val code: String, private val newest: Int = 3, private val oldest: Int = 3) : AutoCloseable {
     class Item(val name: String, val isText: Boolean, val bytes: ByteArray)
 
     /** What the phone has sent. */
@@ -36,6 +36,7 @@ class StandInPc(private val code: String) : AutoCloseable {
     /** What the phone may collect, by its 32-digit id. */
     val waiting = LinkedHashMap<String, Item>()
 
+    private val key = "stand-in-pc-${System.nanoTime()}"
     private val keys = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     private val server: SSLServerSocket
     val port get() = server.localPort
@@ -43,7 +44,7 @@ class StandInPc(private val code: String) : AutoCloseable {
     init {
         val digests = arrayOf(KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512)
         KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore").run {
-            initialize(KeyGenParameterSpec.Builder(KEY, KeyProperties.PURPOSE_SIGN).setDigests(*digests).build())
+            initialize(KeyGenParameterSpec.Builder(key, KeyProperties.PURPOSE_SIGN).setDigests(*digests).build())
             generateKeyPair() // Comes with a self-signed certificate, just like the PC app's.
         }
         val managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(keys, null) }
@@ -73,13 +74,15 @@ class StandInPc(private val code: String) : AutoCloseable {
     }
 
     private fun greet(input: DataInputStream, output: DataOutputStream): Boolean {
-        val certificate = MessageDigest.getInstance("SHA-256").digest(keys.getCertificate(KEY).encoded)
+        val certificate = MessageDigest.getInstance("SHA-256").digest(keys.getCertificate(key).encoded)
         val nonceS = ByteArray(16).also { SecureRandom().nextBytes(it) }
         output.write("PBNC".toByteArray())
-        output.write(2)
+        output.write(newest)
+        output.write(oldest)
         output.write(nonceS)
         output.flush()
 
+        input.bytes(2) // The versions the phone speaks. It hangs up by itself if there is none in common.
         val nonceC = input.bytes(16)
         val right = input.bytes(32).contentEquals(mac("client", certificate, nonceS, nonceC))
         output.write(if (right) 1 else 2)
@@ -157,10 +160,6 @@ class StandInPc(private val code: String) : AutoCloseable {
 
     override fun close() {
         server.close()
-        keys.deleteEntry(KEY)
-    }
-
-    private companion object {
-        const val KEY = "stand-in-pc"
+        keys.deleteEntry(key)
     }
 }

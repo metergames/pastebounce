@@ -30,7 +30,7 @@
             android:layout_marginTop="4dp"
             android:textSize="16sp" />
 
-        <!-- What was collected quietly when the app was opened. -->
+        <!-- What was collected quietly when the app was opened, or that one of the two apps needs an update. -->
         <LinearLayout
             android:id="@+id/arrived"
             android:layout_width="match_parent"

@@ -25,7 +25,13 @@ class WrongCodeException : IOException("The PC refused the pairing code. Check i
 class NotPasteBounceException :
     IOException("Something answered at that address, but not as your PC. Check the address and port, and the connection chosen in PasteBounce on the PC.")
 
-class OtherVersionException : IOException("The versions don't match. Update PasteBounce on your phone and on your PC.")
+/** The two apps have no version of the wire format in common. */
+sealed class TooOldException(message: String) : IOException(message)
+
+class PhoneTooOldException : TooOldException("PasteBounce on this phone is too old for the one on the PC.")
+
+/** Also when only the thing that was asked for is too new for it. */
+class PcTooOldException : TooOldException("PasteBounce on the PC is too old for this.")
 
 /** The PC explained what went wrong with one item. The connection can still be used. */
 class PcProblemException(message: String) : IOException(message)
@@ -35,6 +41,9 @@ class PhoneSaveException(cause: IOException) : IOException("Your phone couldn't 
 
 /** What the PC did with the items. Same numbers as Outcome in Protocol.cs. */
 enum class Outcome { SAVED_ONLY, IMAGE_COPIED, FILES_COPIED, TEXT_COPIED }
+
+/** What the phone can ask for. [number] is the same as in Protocol.cs, [since] is the version of the wire format it came with. */
+enum class Request(val number: Int, val since: Int) { SEND(1, 3), LIST(2, 3), GET(3, 3), DONE(4, 3), WAIT(5, 3) }
 
 /** One thing on the PC's waiting list. */
 class WaitingItem(val id: String, val isText: Boolean, val name: String, val size: Long)
@@ -59,6 +68,9 @@ class PcClient(
     var pcName = ""
         private set
 
+    /** The newest version of the wire format that both apps know. */
+    private var version = 0
+
     /** Connects, encrypts, and checks the pairing code in both directions. There is no unencrypted way in. */
     fun connect(timeoutMs: Int) {
         socket.tcpNoDelay = true
@@ -68,9 +80,15 @@ class PcClient(
 
         val magic = ByteArray(MAGIC.length).also(input::readFully)
         if (String(magic) != MAGIC) throw NotPasteBounceException()
-        if (input.readUnsignedByte() != VERSION) throw OtherVersionException()
+        val pcNewest = input.readUnsignedByte()
+        val pcOldest = input.readUnsignedByte()
+        if (pcNewest < OLDEST) throw PcTooOldException()
+        if (NEWEST < pcOldest) throw PhoneTooOldException()
+        version = minOf(NEWEST, pcNewest)
         val nonceS = ByteArray(16).also(input::readFully)
         val nonceC = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        output.writeByte(NEWEST)
+        output.writeByte(OLDEST)
         output.write(nonceC)
         output.write(mac("client", fingerprint, nonceS, nonceC))
         output.flush()
@@ -110,7 +128,7 @@ class PcClient(
 
     /** Announces how many items follow. */
     fun begin(count: Int) {
-        output.writeByte(SEND)
+        ask(Request.SEND)
         output.writeInt(count)
         output.flush()
     }
@@ -147,7 +165,7 @@ class PcClient(
     // ---- PC to phone ----
 
     fun list(): WaitingItems {
-        output.writeByte(LIST)
+        ask(Request.LIST)
         output.flush()
         val revision = input.readLong()
         val items = List(input.readInt()) {
@@ -158,7 +176,7 @@ class PcClient(
 
     /** Writes the item to [target]. It stays on the PC's list until [done] is called. */
     fun get(id: String, target: OutputStream, onBytes: (Long) -> Unit) {
-        output.writeByte(GET)
+        ask(Request.GET)
         output.write(bytesOf(id))
         output.flush()
         readAnswer()
@@ -183,7 +201,7 @@ class PcClient(
 
     /** Tells the PC that the item is safely stored here, so it can leave the list. */
     fun done(id: String) {
-        output.writeByte(DONE)
+        ask(Request.DONE)
         output.write(bytesOf(id))
         output.flush()
         readAnswer()
@@ -191,7 +209,7 @@ class PcClient(
 
     /** Blocks until the waiting list is different from [revision]. Uses no battery while nothing happens. */
     fun waitForChange(revision: Long) {
-        output.writeByte(WAIT)
+        ask(Request.WAIT)
         output.writeLong(revision)
         output.flush()
         tls.soTimeout = QUIET_LIMIT
@@ -200,6 +218,12 @@ class PcClient(
     }
 
     // ---- Small pieces ----
+
+    /** The PC app may have been updated less recently than this one. */
+    private fun ask(request: Request) {
+        if (version < request.since) throw PcTooOldException()
+        output.writeByte(request.number)
+    }
 
     private fun readAnswer() {
         if (input.readUnsignedByte() != 1) throw PcProblemException(readString())
@@ -258,18 +282,15 @@ class PcClient(
 
     private companion object {
         const val MAGIC = "PBNC"
-        const val VERSION = 2
+
+        /** The same two numbers as in Protocol.cs, where it says when to change them. */
+        const val NEWEST = 3
+        const val OLDEST = 3
         const val ID_LENGTH = 16
         const val CHUNK = 64 * 1024
         const val MAX_CHUNK = 1 shl 20
 
         /** The PC says something at least every 5 minutes. */
         const val QUIET_LIMIT = 11 * 60_000
-
-        const val SEND = 1
-        const val LIST = 2
-        const val GET = 3
-        const val DONE = 4
-        const val WAIT = 5
     }
 }

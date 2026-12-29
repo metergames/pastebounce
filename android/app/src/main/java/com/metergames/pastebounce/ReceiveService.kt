@@ -123,12 +123,10 @@ class ReceiveService : Service() {
                     attempt = 0
                     stayConnected(it)
                 }
-            } catch (e: WrongCodeException) {
-                show(getString(R.string.fail_wrong_code))
-                awake.release()
-                reasonToTry.acquire()
-                reasonToTry.release()
-                return
+            } catch (_: WrongCodeException) {
+                return waitWith(getString(R.string.fail_wrong_code))
+            } catch (e: TooOldException) {
+                return waitWith(getString(if (e is PhoneTooOldException) R.string.phone_too_old else R.string.pc_too_old))
             } catch (_: IOException) {
                 if (!connector.couldReachPc) return
             } finally {
@@ -136,6 +134,14 @@ class ReceiveService : Service() {
             }
             attempt++
         }
+    }
+
+    /** Trying again right away wouldn't help. */
+    private fun waitWith(problem: String) {
+        show(problem)
+        awake.release()
+        reasonToTry.acquire()
+        reasonToTry.release()
     }
 
     private fun stayConnected(pc: PcClient) {

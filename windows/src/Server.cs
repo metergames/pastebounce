@@ -179,8 +179,21 @@ namespace PasteBounce
         {
             var nonceS = new byte[Protocol.NonceLength];
             using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(nonceS);
-            Protocol.Answer(net, s => { s.Write(Protocol.Magic, 0, Protocol.Magic.Length); s.Write(nonceS, 0, nonceS.Length); });
+            Protocol.Answer(net, s =>
+            {
+                s.Write(Protocol.Magic, 0, Protocol.Magic.Length);
+                s.WriteByte(Protocol.Newest);
+                s.WriteByte(Protocol.Oldest);
+                s.Write(nonceS, 0, nonceS.Length);
+            });
 
+            byte[] speaks = Protocol.ReadExactly(net, 2);
+            int version = Math.Min(speaks[0], Protocol.Newest);
+            if (version < Protocol.Oldest || version < speaks[1])
+            {
+                Log.Write("Refused a phone app that speaks versions " + speaks[1] + " to " + speaks[0] + ".");
+                return null;
+            }
             byte[] nonceC = Protocol.ReadExactly(net, Protocol.NonceLength);
             byte[] mac = Protocol.ReadExactly(net, Protocol.MacLength);
             string code = _settings.Code;
