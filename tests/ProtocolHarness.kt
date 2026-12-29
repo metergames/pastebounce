@@ -36,6 +36,7 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509TrustManager
 import kotlin.concurrent.thread
+import kotlin.random.Random
 import kotlin.system.exitProcess
 
 private const val PHONE_A = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -251,12 +252,11 @@ private fun run(pc: PcApp, work: File) {
     fun file(name: String, bytes: ByteArray) = File(work, name).apply { parentFile.mkdirs(); writeBytes(bytes) }
     fun clipboard(flavor: DataFlavor): Any? = Toolkit.getDefaultToolkit().systemClipboard.getData(flavor)
 
-    fun picture(width: Int, height: Int) = ByteArrayOutputStream().also {
-        val image = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
-        image.createGraphics().apply { color = Color(37, 99, 235); fillRect(0, 0, width, height); dispose() }
+    val png = ByteArrayOutputStream().also {
+        val image = BufferedImage(1080, 2400, BufferedImage.TYPE_INT_RGB)
+        image.createGraphics().apply { color = Color(37, 99, 235); fillRect(0, 0, 1080, 2400); dispose() }
         ImageIO.write(image, "png", it)
     }.toByteArray()
-    val png = picture(1080, 2400)
     val text = "hello".toByteArray()
 
     println("Pairing")
@@ -294,8 +294,13 @@ private fun run(pc: PcApp, work: File) {
         "${picture.width}x${picture.height}, ${if (asFile) "also a file" else "no file"}"
     }
     Thread.sleep(7000)
+    // Fine grain, like a real photo. A plain colour would compress to nothing and hide the problem.
+    val grain = Random(1)
+    val photo = BufferedImage(3000, 4000, BufferedImage.TYPE_INT_RGB).apply {
+        for (y in 0 until height) for (x in 0 until width) setRGB(x, y, 0x406080 + (grain.nextInt() and 0x070707))
+    }.let { image -> ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray() }
     val before = pc.memory()
-    check("a photo of 12 megapixels", Outcome.IMAGE_COPIED) { send("Photo.png" to picture(3000, 4000)) }
+    check("a photo of 12 megapixels", Outcome.IMAGE_COPIED) { send("Photo.png" to photo) }
     val busy = pc.memory()
     Thread.sleep(7000)
     val after = pc.memory()
