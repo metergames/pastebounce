@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PasteBounce: share on your phone, press Ctrl+V on your PC</title>
+<meta name="description" content="Send a screenshot, photo, file or text from Android to your Windows PC and paste it with Ctrl+V. Works the other way too. Free, open source and encrypted, with no cloud and no account.">
+<link rel="canonical" href="https://metergames.github.io/pastebounce/">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+<meta name="theme-color" content="#2563EB">
+<meta property="og:type" content="website">
+<meta property="og:title" content="PasteBounce: share on your phone, press Ctrl+V on your PC">
+<meta property="og:description" content="Send screenshots, files and text between Android and Windows. Free, open source and encrypted, with no cloud and no account.">
+<meta property="og:url" content="https://metergames.github.io/pastebounce/">
+<meta property="og:image" content="https://metergames.github.io/pastebounce/social.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="PasteBounce: share on your phone, press Ctrl+V on your PC">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "PasteBounce",
+  "description": "Send screenshots, files and text between an Android phone and a Windows PC, and paste them with Ctrl+V.",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "Windows 11, Windows 10, Android 10 or newer",
+  "url": "https://metergames.github.io/pastebounce/",
+  "image": "https://metergames.github.io/pastebounce/icon.png",
+  "screenshot": "https://metergames.github.io/pastebounce/to-phone.png",
+  "downloadUrl": "https://github.com/metergames/pastebounce/releases/latest",
+  "license": "https://opensource.org/license/mit",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
+</head>
+<body>
+<header>
+  <a class="name" href="./"><img src="icon.svg" width="32" height="32" alt="">PasteBounce</a>
+  <nav><a href="#setup">Setup</a> <a href="#questions">Questions</a> <a href="https://github.com/metergames/pastebounce">Source code</a></nav>
+</header>
+<main>
+  <section class="hero">
+    <h1>Share on your phone. Press Ctrl+V on your PC.</h1>
+    <p>PasteBounce sends screenshots, photos, files and text from Android to Windows, ready to paste. It works the other way too.</p>
+    <p class="buttons">
+      <a class="button" href="https://github.com/metergames/pastebounce/releases/latest/download/pastebounce-windows.exe">Download for Windows</a>
+      <a class="button" href="https://github.com/metergames/pastebounce/releases/latest/download/pastebounce-android.apk">Download for Android</a>
+    </p>
+    <p class="small">You need both. Free and <a href="https://github.com/metergames/pastebounce">open source</a>, 0.1 MB each. Windows 11 or up-to-date Windows 10, Android 10 or newer.</p>
+    <picture>
+      <source srcset="demo-still.png" media="(prefers-reduced-motion: reduce)">
+      <img src="demo.gif" width="960" height="600" alt="A photo is shared to PasteBounce on a phone, then pasted into a message on a PC with Ctrl+V">
+    </picture>
+  </section>
+
+  <section class="cards">
+    <div><h2>No cloud, no account</h2><p>Everything goes straight from one device to the other.</p></div>
+    <div><h2>Always encrypted</h2><p>Only phones that know your pairing code get in.</p></div>
+    <div><h2>Light on your PC</h2><p>It waits next to the clock and uses practically no processor time.</p></div>
+  </section>
+
+  <section id="setup">
+    <h2>Set it up in three steps</h2>
+    <ol>
+      <li><b>PC:</b> open the file you downloaded. When PasteBounce asks about the firewall, click <b>Allow</b>, then <b>Yes</b>.</li>
+      <li><b>Phone:</b> install the app. Android asks you once to allow installing apps from your browser.</li>
+      <li><b>Connect them:</b> on the phone, type in the address and code that the PC shows under <b>Phone setup</b>. Both have to be on the same network.</li>
+    </ol>
+    <img src="setup.png" width="960" height="600" loading="lazy" alt="The Phone setup page on the PC shows an address, a port and a pairing code. The phone has fields for the same three things.">
+    <p class="note"><b>Windows will warn you the first time.</b> The program isn't signed, because a certificate costs money every year, so Windows says it doesn't know it. Click <b>More info</b>, then <b>Run anyway</b>. To check your download first, compare it with <code>SHA256SUMS.txt</code> in the <a href="https://github.com/metergames/pastebounce/releases/latest">release</a>.</p>
+  </section>
+
+  <section>
+    <h2>From your PC to your phone</h2>
+    <p>Right-click files and choose <b>Send to &gt; Phone</b>, or drop them on the PasteBounce window. <b>Send clipboard</b> sends the text or picture you just copied.</p>
+    <p>Your phone collects it all when you open the app or tap <b>Get from PC</b>, which you can add to Quick Settings. With <b>Receive automatically</b> on, things arrive by themselves.</p>
+    <img src="to-phone.png" width="960" height="600" loading="lazy" alt="Three files wait in the PasteBounce window on the PC. The phone shows that three items arrived.">
+  </section>
+
+  <section id="away">
+    <h2>Away from home</h2>
+    <p>PasteBounce works wherever your phone can reach your PC. Away from home, that takes a VPN to your home network. Many routers have one built in.</p>
+    <p>If you use OpenVPN, PasteBounce can turn it on for a transfer and off again afterwards. Install <a href="https://play.google.com/store/apps/details?id=de.blinkt.openvpn">OpenVPN for Android</a>, add your profile there, and turn on <b>Turn on the VPN when needed</b> in PasteBounce. Turn other VPNs on yourself, then share as usual.</p>
+    <p>If your VPN has its own firewall, let the phone reach your PC on TCP port 45820. That covers both directions. Don't open the port to the internet on your router.</p>
+  </section>
+
+  <section id="questions">
+    <h2>Questions</h2>
+    <details><summary>How do I paste a phone screenshot on my PC?</summary><p>Take the screenshot, tap <b>Share</b>, and choose <b>PasteBounce</b>. Then press Ctrl+V on your PC, in a chat, an email, a document or an image editor.</p></details>
+    <details><summary>Can I send files too, not just pictures?</summary><p>Yes, any kind of file. They're saved in <code>Downloads\PasteBounce</code> and copied, so you can paste them into a folder or an email. Links and text work as well.</p></details>
+    <details><summary>Can I send a file from my PC to my phone without a cable?</summary><p>Yes. Right-click it, choose <b>Send to &gt; Phone</b>, and tap <b>Get from PC</b> on your phone. Pictures go to your gallery, other files to Downloads.</p></details>
+    <details><summary>Does it work over mobile data?</summary><p>Yes, with a VPN to your home network. See <a href="#away">Away from home</a>.</p></details>
+    <details><summary>Does it work with a VPN on my PC?</summary><p>PasteBounce listens on every connection of your PC, so a VPN such as Proton VPN can stay on. If your phone can't get through then, allow local network connections in that VPN's settings.</p></details>
+    <details><summary>Does it work with an iPhone or a Mac?</summary><p>No, only Android and Windows. <a href="https://localsend.org">LocalSend</a> is free and runs on almost everything.</p></details>
+    <details><summary>My phone can't reach my PC. What now?</summary><p>Check that both are on the same network, not a guest Wi-Fi, and that the address is still the one under <b>Phone setup</b>. Routers sometimes give a PC a new address. Then check that you allowed PasteBounce through the firewall. Other security programs can have a firewall of their own.</p></details>
+    <details><summary>What does it cost?</summary><p>Nothing. There are no ads, purchases or tracking, and anyone can read the source code.</p></details>
+  </section>
+</main>
+<footer>
+  <a href="privacy.html">Privacy</a>
+  <a href="https://github.com/metergames/pastebounce/blob/main/HOW-IT-WORKS.md">How it works</a>
+  <a href="https://github.com/metergames/pastebounce/issues">Report a problem</a>
+  <a href="https://github.com/metergames/pastebounce">Source code</a>
+</footer>
+</body>
+</html>
