@@ -73,10 +73,11 @@ private class PcApp(private val exe: String) {
     val received = File(dir, "received")
     val port = ServerSocket(0).use { it.localPort }
     val code: String
+    private val process: Process
 
     init {
         File(dir, "settings.ini").writeText("port=$port\r\nfolder=$received\r\n")
-        start("--startup")
+        process = start("--startup")
         val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
         while (true) {
             try { Socket("127.0.0.1", port).close(); break } catch (e: IOException) {
@@ -93,6 +94,10 @@ private class PcApp(private val exe: String) {
     fun launch(vararg args: String): Int = start(*args).run {
         if (!waitFor(20, TimeUnit.SECONDS)) { destroyForcibly(); -1 } else exitValue()
     }
+
+    /** What the app keeps for itself, in MB. */
+    fun memory(): Long = ProcessBuilder("powershell", "-NoProfile", "-Command", "(Get-Process -Id ${process.pid()}).PrivateMemorySize64")
+        .start().inputStream.bufferedReader().readText().trim().toLong() / 1_000_000
 
     fun send(vararg files: File) = launch("--send", *files.map { it.path }.toTypedArray())
 
@@ -246,11 +251,12 @@ private fun run(pc: PcApp, work: File) {
     fun file(name: String, bytes: ByteArray) = File(work, name).apply { parentFile.mkdirs(); writeBytes(bytes) }
     fun clipboard(flavor: DataFlavor): Any? = Toolkit.getDefaultToolkit().systemClipboard.getData(flavor)
 
-    val png = ByteArrayOutputStream().also {
-        val image = BufferedImage(1080, 2400, BufferedImage.TYPE_INT_RGB)
-        image.createGraphics().apply { color = Color(37, 99, 235); fillRect(0, 0, 1080, 2400); dispose() }
+    fun picture(width: Int, height: Int) = ByteArrayOutputStream().also {
+        val image = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
+        image.createGraphics().apply { color = Color(37, 99, 235); fillRect(0, 0, width, height); dispose() }
         ImageIO.write(image, "png", it)
     }.toByteArray()
+    val png = picture(1080, 2400)
     val text = "hello".toByteArray()
 
     println("Pairing")
@@ -287,6 +293,14 @@ private fun run(pc: PcApp, work: File) {
         val asFile = Toolkit.getDefaultToolkit().systemClipboard.isDataFlavorAvailable(DataFlavor.javaFileListFlavor)
         "${picture.width}x${picture.height}, ${if (asFile) "also a file" else "no file"}"
     }
+    Thread.sleep(7000)
+    val before = pc.memory()
+    check("a photo of 12 megapixels", Outcome.IMAGE_COPIED) { send("Photo.png" to picture(3000, 4000)) }
+    val busy = pc.memory()
+    Thread.sleep(7000)
+    val after = pc.memory()
+    println("     memory in MB: $before before, $busy right after, $after a few seconds later")
+    check("its memory is free again", true) { after < before + 15 }
 
     println("\nPC to phone")
     check("nothing is waiting", 0) { connect().use { it.list().items.size } }
