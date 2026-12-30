@@ -54,7 +54,7 @@
 |---|---|
 | Icon, 512 x 512 | `icon-512.png` |
 | Feature graphic, 1024 x 500 | `feature-1024x500.png` |
-| Phone screenshots, 1080 x 1920, in this order | `screenshots/1-share.png` to `6-setup.png` |
+| Phone screenshots, 1620 x 2880, in this order | `screenshots/1-share.png` to `6-setup.png` |
 
 Descriptions of the screenshots for screen readers:
 
