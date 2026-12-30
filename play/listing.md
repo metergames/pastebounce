@@ -63,4 +63,4 @@ Descriptions of the screenshots for screen readers:
 3. PasteBounce says that three items from the PC were saved
 4. A notification shows a picture that just arrived from the PC
 5. The main screen, with buttons for sending and for getting things from the PC
-6. The setup screen asks for the PC's address, port and pairing code
+6. The first screen says where to get the free Windows app, and asks for the PC's address, port and pairing code

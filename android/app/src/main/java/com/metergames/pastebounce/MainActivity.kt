@@ -40,7 +40,7 @@ class MainActivity : Activity() {
         onTap(R.id.pickFiles) { pick(filePicker()) }
         onTap(R.id.collect) { startActivity(TransferActivity.forJob(this, Job.COLLECT)) }
         onTap(R.id.addTile) { addTile() }
-        onTap(R.id.getPcApp) { browse(getString(R.string.website)) }
+        onTap(R.id.sendLink) { sendLink() }
         onTap(R.id.help) { browse(getString(R.string.website)) }
         onTap(R.id.privacy) { browse(getString(R.string.privacy_page)) }
         onTap(R.id.source) { browse(getString(R.string.source_page)) }
@@ -139,7 +139,7 @@ class MainActivity : Activity() {
         // Setting up comes first, and nobody has to hear about a VPN before the normal way works.
         show(R.id.connectionToggle, connected)
         show(R.id.connection, !connected || showConnection)
-        show(R.id.getPcApp, !connected)
+        show(R.id.firstTime, !connected)
         show(R.id.awayToggle, connected && !vpnInstalled)
         show(R.id.away, connected && (vpnInstalled || showAway))
         show(R.id.awayNoVpn, !vpnInstalled)
@@ -314,6 +314,13 @@ class MainActivity : Activity() {
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+
+    /** By email or chat, for example. PasteBounce itself can't help with this one yet. */
+    private fun sendLink() {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, getString(R.string.link_text, getString(R.string.website)))
+        val ourselves = arrayOf(ComponentName(this, ShareActivity::class.java))
+        startActivity(Intent.createChooser(send, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, ourselves))
+    }
 
     private fun browse(address: String) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address))) }.onFailure { toast(address) }

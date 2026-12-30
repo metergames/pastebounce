@@ -20,6 +20,8 @@ section > img, picture img { display: block; border-radius: 14px; margin-top: 24
 .hero { padding-top: 32px; text-align: center; }
 .hero p { margin: 0 auto 24px; font-size: 20px; }
 .hero .small { font-size: 16px; color: var(--quiet); margin-bottom: 0; }
+.phone { display: none; }
+@media (hover: none) and (pointer: coarse) and (max-width: 700px) { .hero .phone { display: block; font-size: 17px; } }
 .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 .button { background: #2563eb; color: #fff; text-decoration: none; font-weight: 600; font-size: 18px; padding: 12px 22px; border-radius: 10px; }
 .button:hover { background: #1d4fd0; }

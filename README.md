@@ -15,7 +15,7 @@ You need both. They're free, and tiny.
 
 ## Set it up
 
-1. **PC:** open `pastebounce-windows.exe`. Choose a port and a connection, or keep what's there, and click **Continue**. Windows asks for permission once: click **Yes**. PasteBounce then waits next to the clock.
+1. **PC:** open `pastebounce-windows.exe`. Choose a port and a connection, or keep what's there, and click **Continue**. Windows asks for permission once: click **Yes**. PasteBounce then waits next to the clock, behind the little **^**.
 2. **Phone:** install the APK. Android asks you once to allow installing apps from your browser.
 3. **Connect them:** on the phone, type in the address and code that the PC shows under **Phone setup**. Your phone has to be on the same network as your PC.
 
