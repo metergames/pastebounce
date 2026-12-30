@@ -97,6 +97,7 @@ class TransferService : Service() {
                     val outcome = send(pc, items, text, ::report)
                     // Said before collecting, because now is when they want to press Ctrl+V.
                     sent = true
+                    if (text != null) mainExecutor.execute { TextActivity.arrived(text) }
                     report(sentMessage(pc.pcName, outcome, items, text != null))
                 }
                 var got = Collector(this).collect(pc) { if (sent) notifications.notify(NOTIFICATION, notification(it)) else report(it) }

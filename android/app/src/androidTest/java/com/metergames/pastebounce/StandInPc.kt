@@ -38,7 +38,10 @@ class StandInPc(private val code: String, private val newest: Int = 3, private v
     /** What the phone has sent. */
     val received = CopyOnWriteArrayList<Item>()
 
-    /** What the phone may collect, by its 32-digit id. */
+    /** The number of everything it asked for: 1 sends something, 2 asks what is waiting. */
+    val requests = CopyOnWriteArrayList<Int>()
+
+    /** What the phone may collect, by its 32-digit id. The PC doesn't answer while a test holds the lock of this. */
     val waiting = LinkedHashMap<String, Item>()
 
     private val key = "stand-in-pc-${System.nanoTime()}"
@@ -84,6 +87,7 @@ class StandInPc(private val code: String, private val newest: Int = 3, private v
             if (greet(input, output)) {
                 while (true) {
                     val request = input.readUnsignedByte()
+                    requests += request
                     if (request == 5) waitForMore(input, output) else answer(request, input, output)
                 }
             }

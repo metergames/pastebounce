@@ -206,7 +206,8 @@ jobs:
             ./gradlew :app:connectedDebugAndroidTest --console=plain
       - name: Which tests failed, and why
         if: failure() && steps.tests.outcome == 'failure'
-        run: grep -h -B 1 -A 12 '<failure' android/app/build/outputs/androidTest-results/connected/debug/*.xml || echo "No test failed. The emulator or the build did."
+        shell: bash
+        run: grep -h -B 1 -A 12 '<failure' android/app/build/outputs/androidTest-results/connected/debug/*.xml | cut -c 1-500 || echo "No test failed. The emulator or the build did."
 
   # GitHub offers these two on public repositories only.
   codeql:

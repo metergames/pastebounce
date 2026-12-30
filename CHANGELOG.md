@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1
+
+**On your phone**
+
+- If you leave the app while a text is being sent, that text no longer comes back the next time you tap **Text or clipboard**. You see what you copied last again.
+
 ## 1.1.0
 
 **On your phone**
