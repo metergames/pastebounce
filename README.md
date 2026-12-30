@@ -70,22 +70,6 @@ To uninstall it, use **Installed apps** in Windows, or **Remove from this PC** i
 
 [How it works](HOW-IT-WORKS.md) has the details, and here is the [privacy policy](https://metergames.github.io/pastebounce/privacy.html). Found a security problem? [Please report it privately.](SECURITY.md)
 
-## Is something else a better fit?
-
-PasteBounce does one thing: share, then Ctrl+V, between Android and Windows. These are good at other things:
-
-| | Choose it if you want |
-|---|---|
-| [LocalSend](https://github.com/localsend/localsend) | To send files between almost any devices on the same network, including iPhones, Macs and Linux |
-| [KDE Connect](https://kdeconnect.kde.org) | Your phone and PC tied together: notifications, remote control, files and more |
-| [PairDrop](https://github.com/schlagmichdoch/PairDrop) | To send files from any browser, without installing anything |
-| [ClipShare](https://github.com/thevindu-w/clip_share_client) | The closest to PasteBounce, and it also works with Linux and macOS. Encryption is optional there, with certificates you make yourself. |
-| [Sefirah](https://github.com/shrimqy/Sefirah) | Clipboard, notifications, texts and your phone's storage on your Windows PC |
-| [PasteFerry](https://github.com/baiyuze/pasteferry) | A clipboard that syncs between computers by itself, with a history |
-| [Link to Windows](https://support.microsoft.com/en-us/help/4551890/supported-devices-for-your-phone-experiences) | What Windows already has: calls, messages and notifications. It needs a Microsoft account, and copying between devices only works with certain phones. |
-
-*Checked in December 2026. If something has changed, please [tell me](https://github.com/metergames/pastebounce/issues).*
-
 ## If it doesn't work
 
 - **The phone can't reach the PC:** check that both are on the same network, not a guest Wi-Fi, and that the address is still the one under **Phone setup**. Then check that you clicked **Yes** when Windows asked about the firewall. Other security programs can have a firewall of their own.
