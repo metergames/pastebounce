@@ -654,6 +654,7 @@ namespace PasteBounce
                 if (Columns.Count < 3) return;
                 int size = TextRenderer.MeasureText("1023.9 MB", Font).Width + 10;
                 int rest = ClientSize.Width - size;
+                Columns[2].Width = 0; // Or a scroll bar that Windows added while the list got narrower would stay.
                 Columns[1].Width = size;
                 Columns[0].Width = rest * 48 / 100;
                 Columns[2].Width = rest - Columns[0].Width;

@@ -6,12 +6,14 @@ import android.app.AlertDialog
 import android.app.StatusBarManager
 import android.content.ComponentName
 import android.content.Intent
+import android.content.SharedPreferences.OnSharedPreferenceChangeListener
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.text.InputFilter
 import android.view.View
 import android.widget.EditText
 import android.widget.ScrollView
@@ -28,11 +30,14 @@ class MainActivity : Activity() {
     private var showConnection = false
     private var showAway = false
 
+    /** The first connection is made in a window on top of this one, which would otherwise still show the setup when that closes. */
+    private val onConnected = OnSharedPreferenceChangeListener { _, key -> if (key == "pcName") refresh() }
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         prefs = Prefs(this)
         setContentView(R.layout.activity_main)
-        padForSystemBars(findViewById(R.id.scroll), top = true)
+        padForSystemBars(findViewById(android.R.id.content), top = true)
         showConnection = state?.getBoolean("connection") ?: false
         showAway = state?.getBoolean("away") ?: false
 
@@ -60,6 +65,7 @@ class MainActivity : Activity() {
         onTap(R.id.vpnProfile) { setUpVpn() }
         onTap(R.id.save) { if (save()) startActivity(TransferActivity.forJob(this, Job.TEST)) }
 
+        field(R.id.code).filters = arrayOf(InputFilter.AllCaps()) // So it looks like the one on the PC.
         field(R.id.host).setText(prefs.host)
         val port = prefs.port.toString()
         field(R.id.port).setText(port)
@@ -94,9 +100,11 @@ class MainActivity : Activity() {
             tell(it)
             refresh()
         }
+        prefs.watch(onConnected)
     }
 
     override fun onStop() {
+        prefs.unwatch(onConnected)
         Transfers.unwatch(Transfers.QUIET)
         super.onStop()
     }
@@ -132,7 +140,10 @@ class MainActivity : Activity() {
         val vpnInstalled = VpnControl.isInstalled(this)
         text(R.id.status, if (connected) getString(R.string.paired_with, prefs.pcName) else getString(R.string.not_set_up))
 
-        show(R.id.ready, prefs.isSetUp && connected)
+        val ready = prefs.isSetUp && connected
+        // The first connection has just worked. What can be done now starts at the top.
+        if (ready && findViewById<View>(R.id.ready).visibility == View.GONE) findViewById<View>(R.id.scroll).scrollTo(0, 0)
+        show(R.id.ready, ready)
         show(R.id.addTile, Build.VERSION.SDK_INT >= 33)
         check(R.id.receiveSwitch, prefs.receiveAutomatically)
 
@@ -169,9 +180,9 @@ class MainActivity : Activity() {
         val port = field(R.id.port).text.toString().trim().toIntOrNull()
         val code = field(R.id.code).text.toString().trim().uppercase()
         when {
-            host.isEmpty() -> field(R.id.host).error = getString(R.string.error_host)
-            port == null || port !in 1..65535 -> field(R.id.port).error = getString(R.string.error_port)
-            code.count { it.isLetterOrDigit() } != 16 -> field(R.id.code).error = getString(R.string.error_code)
+            host.isEmpty() -> complain(R.id.host, R.string.error_host)
+            port == null || port !in 1..65535 -> complain(R.id.port, R.string.error_port)
+            code.count { it.isLetterOrDigit() } != 16 -> complain(R.id.code, R.string.error_code)
             else -> {
                 prefs.host = host
                 prefs.port = port
@@ -181,6 +192,12 @@ class MainActivity : Activity() {
             }
         }
         return false
+    }
+
+    /** Android only shows the message at the field that has the cursor, and that field may be off the screen. */
+    private fun complain(id: Int, message: Int) {
+        field(id).requestFocus()
+        field(id).error = getString(message)
     }
 
     private fun addTile() {
