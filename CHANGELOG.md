@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.2
+
+**On your phone**
+
+- Switches are easy to see in dark mode, and it's clear which ones are on.
+- The dashes of the pairing code come by themselves while you type it.
+- The version at the bottom of the app is only the version now. Google Play updates the app for you, and the newest copy for everyone else is on GitHub.
+
 ## 1.0.1
 
 **On your phone**

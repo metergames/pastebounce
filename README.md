@@ -55,7 +55,7 @@ PasteBounce works wherever your phone can reach your PC. Away from home, that ta
 | Start with Windows | On from the start |
 | Updates | See your version, click **Check now**, and choose how often PasteBounce looks for a new one: every 6 or 12 hours, every day, every week, or never by itself. New versions install themselves when you're not using PasteBounce, or only when you say so. |
 
-**On your phone,** Google Play updates the app if you got it there. Otherwise, tap the version at the bottom of the app to see the newest one. To switch between the copy from GitHub and the one from Google Play, uninstall the app, click **Forget** next to your phone under **Phone setup** on the PC, and set it up again.
+**On your phone,** Google Play updates the app if you got it there. Otherwise, get the newest one from [the latest release](https://github.com/metergames/pastebounce/releases/latest). The version you have is at the bottom of the app. To switch between the copy from GitHub and the one from Google Play, uninstall the app, click **Forget** next to your phone under **Phone setup** on the PC, and set it up again.
 
 To uninstall it, use **Installed apps** in Windows, or **Remove from this PC** in the settings.
 

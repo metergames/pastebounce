@@ -2,7 +2,7 @@
 
 **App name** (30 characters at most)
 
-> PasteBounce: phone to PC
+> PasteBounce: Phone to PC
 
 **Short description** (80 at most, and no price words like "free", or Google may not promote the app)
 

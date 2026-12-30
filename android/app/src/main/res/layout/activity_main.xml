@@ -286,6 +286,8 @@
 
         <TextView
             android:id="@+id/version"
-            style="@style/Link.Small" />
+            style="@style/Note"
+            android:layout_marginTop="8dp"
+            android:textSize="14sp" />
     </LinearLayout>
 </ScrollView>

@@ -28,7 +28,7 @@
     <string name="help">Help</string>
     <string name="privacy">Privacy</string>
     <string name="source">Source code and licences</string>
-    <string name="version">Version %1$s. Look for a newer one</string>
+    <string name="version">Version %1$s</string>
     <string name="releases_page" translatable="false">https://github.com/metergames/pastebounce/releases/latest</string>
 
     <!-- Connection settings -->
