@@ -82,7 +82,7 @@ class SendAndCollectTest {
         waitFor("the PC's list to be empty") { synchronized(pc.waiting) { pc.waiting.isEmpty() } }
 
         val saved = find(name)
-        assertEquals("Pictures/PasteBounce/", saved.second)
+        assertEquals("Download/PasteBounce/", saved.second)
         assertArrayEquals(picture, context.contentResolver.openInputStream(saved.first)!!.use { it.readBytes() })
     }
 

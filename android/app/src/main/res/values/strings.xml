@@ -105,9 +105,7 @@
     <string name="arrived_text_from">Text from %1$s</string>
     <string name="arrived_text">Text copied, ready to paste.</string>
     <string name="arrived_text_short">Copied: %1$s</string>
-    <string name="saved_gallery">Saved in Pictures, folder PasteBounce.</string>
-    <string name="saved_downloads">Saved in Downloads, folder PasteBounce.</string>
-    <string name="saved_both">Saved in Pictures and Downloads, folder PasteBounce.</string>
+    <string name="saved">Saved in Downloads, folder PasteBounce.</string>
 
     <!-- Receive automatically -->
     <string name="receive_connected">Connected to %1$s</string>

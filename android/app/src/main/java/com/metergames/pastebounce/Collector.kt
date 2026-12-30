@@ -94,28 +94,19 @@ class Collector(private val context: Context) {
     }
 
     /**
-     * Pictures and videos go where the gallery shows them, everything else to Downloads. Files stay invisible to
-     * other apps until they are complete, and nothing that is already there is ever replaced. Needs no permission.
+     * Everything goes to one folder in Downloads. The gallery shows the pictures and videos in there too. Files stay invisible
+     * to other apps until they are complete, and nothing that is already there is ever replaced. Needs no permission.
      */
     private fun save(name: String, mime: String, write: (OutputStream) -> Unit): Uri {
-        val picture = mime.startsWith("image/") && mime != "image/svg+xml" && !mime.startsWith("image/vnd.")
-        val video = mime.startsWith("video/")
-        val volume = MediaStore.VOLUME_EXTERNAL_PRIMARY
-        val collection = when {
-            picture -> MediaStore.Images.Media.getContentUri(volume)
-            video -> MediaStore.Video.Media.getContentUri(volume)
-            else -> MediaStore.Downloads.getContentUri(volume)
-        }
-        val folder = if (picture || video) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOWNLOADS
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "$folder/$FOLDER")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$FOLDER")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val resolver = context.contentResolver
         val uri = try {
-            resolver.insert(collection, values) ?: throw IOException("no space or no access")
+            resolver.insert(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values) ?: throw IOException("no space or no access")
         } catch (e: IOException) {
             throw PhoneSaveException(e)
         } catch (e: RuntimeException) {
