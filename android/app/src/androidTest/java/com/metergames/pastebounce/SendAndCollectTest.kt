@@ -9,6 +9,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.os.PersistableBundle
 import android.provider.MediaStore
 import android.provider.MediaStore.MediaColumns
@@ -404,9 +405,16 @@ class SendAndCollectTest {
     private fun waitFor(what: String, done: () -> Boolean) {
         val end = System.nanoTime() + 20_000_000_000
         while (!done()) {
-            assertTrue("Waited 20 seconds for $what", System.nanoTime() < end)
+            if (System.nanoTime() > end) throw AssertionError("Waited 20 seconds for $what. In front: ${inFront()}")
             Thread.sleep(50)
         }
+    }
+
+    /** With a system message or the lock screen in front, the app can't get any further, and that isn't its fault. */
+    private fun inFront(): String {
+        val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys window")
+        val lines = ParcelFileDescriptor.AutoCloseInputStream(output).bufferedReader().use { it.readLines() }
+        return lines.firstOrNull { "mCurrentFocus=" in it }?.substringAfter('=') ?: "unknown"
     }
 
     private companion object {
