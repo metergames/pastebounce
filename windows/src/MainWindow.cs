@@ -373,6 +373,7 @@ namespace PasteBounce
             Phone[] phones = _settings.Phones();
             _list.BeginUpdate();
             _list.Items.Clear();
+            _list.ShowGroups = items.Any(i => i.Delivered || i.Problem != null); // Otherwise the only heading would say what every row says.
             foreach (WaitingItem item in items.Reverse())
             {
                 Phone phone = phones.FirstOrDefault(p => p.Id == item.Phone);
