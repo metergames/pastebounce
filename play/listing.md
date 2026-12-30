@@ -18,6 +18,7 @@
 > • Tap Share in any app and choose PasteBounce.
 > • Press Ctrl+V on your PC. A screenshot goes straight into a chat, an email, a document or an image editor.
 > • Works with photos, videos, any other file, links and text.
+> • Tap Text or clipboard in the app to send what you copied. You can change it first, or write something new.
 >
 > FROM YOUR PC TO YOUR PHONE
 > • Right-click files on your PC and choose Send to > Phone, or drop them on the PasteBounce window. You can also send what you just copied.

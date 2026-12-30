@@ -2,12 +2,16 @@ package com.metergames.pastebounce
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Insets
 import android.graphics.Rect
 import android.os.Build
+import android.view.ContextThemeWrapper
+import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowInsets
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -121,6 +125,34 @@ class ScreensTest {
         assertTrue("The window is too high", sheet.height <= room)
         assertEquals("The button is squashed", wanted, button.height)
         assertTrue("The button is outside", (button.parent as View).bottom <= sheet.height)
+    }
+
+    /** Upright and sideways, with the little room that a keyboard leaves. */
+    @Test fun aLongTextLeavesRoomForItsButtons() = onScreen {
+        for ((screenHeight, roomLeft) in listOf(800 to 220, 320 to 110)) {
+            val config = Configuration(resources.configuration).apply {
+                screenHeightDp = screenHeight
+                fontScale = 1f
+            }
+            val themed = ContextThemeWrapper(createConfigurationContext(config), R.style.TypingSheetTheme)
+            val sheet = FrameLayout(themed)
+            LayoutInflater.from(themed).inflate(R.layout.activity_text, sheet)
+            val density = resources.displayMetrics.density
+            fun layOut(height: Int) {
+                val width = (400 * density).toInt()
+                sheet.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+                sheet.layout(0, 0, width, height)
+            }
+            val send = sheet.findViewById<View>(R.id.send)
+            layOut((2000 * density).toInt())
+            val wanted = send.height
+            sheet.findViewById<TextView>(R.id.text).text = "A long text. ".repeat(100)
+            layOut((roomLeft * density).toInt())
+            val place = Rect(0, 0, send.width, send.height).also { sheet.offsetDescendantRectToMyCoords(send, it) }
+            assertEquals("The button is squashed", wanted, send.height)
+            assertTrue("The button is outside: $place in ${sheet.height}", place.top >= 0 && place.bottom <= sheet.height)
+            assertTrue("There is no room to write", sheet.findViewById<View>(R.id.text).height >= 48 * density)
+        }
     }
 
     /** The message is only visible at the field that has the cursor. */

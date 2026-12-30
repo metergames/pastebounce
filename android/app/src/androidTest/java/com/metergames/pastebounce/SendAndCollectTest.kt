@@ -1,14 +1,19 @@
 package com.metergames.pastebounce
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.os.PersistableBundle
 import android.provider.MediaStore
 import android.provider.MediaStore.MediaColumns
+import android.view.View
+import android.widget.EditText
 import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -17,6 +22,7 @@ import java.util.UUID
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -176,6 +182,97 @@ class SendAndCollectTest {
         assertTrue(pc.received.isEmpty())
     }
 
+    // ---- Text or clipboard ----
+
+    @Test fun copiedTextCanBeChangedBeforeItIsSent() {
+        copy(ClipData.newPlainText("", "Copied"))
+        val window = write()
+        waitFor("the copied text") { textOf(window, R.id.text) == "Copied" }
+        onScreen {
+            val field = window.findViewById<EditText>(R.id.text)
+            assertEquals("Typing has to replace all of it", 0 to 6, field.selectionStart to field.selectionEnd)
+            field.text.replace(field.selectionStart, field.selectionEnd, "Something else, été 😀\nand more")
+        }
+        press(window, R.id.send)
+        waitFor("the text on the PC") { pc.received.size == 1 }
+        assertTrue(pc.received[0].isText)
+        assertEquals("Something else, été 😀\nand more", String(pc.received[0].bytes))
+        waitFor("the window to close") { window.isDestroyed }
+
+        // The next time, it starts with the clipboard again.
+        val next = write()
+        waitFor("the copied text") { textOf(next, R.id.text) == "Copied" }
+        assertEquals(1, pc.received.size)
+    }
+
+    @Test fun textThatCouldNotBeSentIsStillThere() {
+        Prefs(context).code = "WRNG-WRNG-WRNG-WRNG"
+        val window = write()
+        onScreen { window.findViewById<EditText>(R.id.text).setText("Took a while to write") }
+        val progress = opening(TransferActivity::class.java) { press(window, R.id.send) }
+        waitFor("the reason") { textOf(progress, R.id.cancel) == context.getString(R.string.close) }
+        assertTrue(pc.received.isEmpty())
+        close(progress)
+        waitFor("the window to come back") { window.hasWindowFocus() && window.window.decorView.visibility == View.VISIBLE }
+        assertEquals("Took a while to write", textOf(window, R.id.text))
+
+        Prefs(context).code = CODE
+        press(window, R.id.send)
+        waitFor("the text on the PC") { pc.received.size == 1 }
+        assertEquals("Took a while to write", String(pc.received[0].bytes))
+    }
+
+    /** For example to copy something else in another app. */
+    @Test fun textIsStillThereAfterLeavingTheApp() {
+        copy(ClipData.newPlainText("", "Copied"))
+        val main = open(MainActivity::class.java, Intent(context, MainActivity::class.java))
+        val window = opening(TextActivity::class.java) { press(main, R.id.writeText) }
+        waitFor("the copied text") { textOf(window, R.id.text) == "Copied" }
+        onScreen { window.findViewById<EditText>(R.id.text).setText("Half a sen") }
+        context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        waitFor("the app to be gone") { !main.hasWindowFocus() && window.window.decorView.windowVisibility != View.VISIBLE }
+        context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        waitFor("only the main screen") { window.isDestroyed && main.hasWindowFocus() }
+
+        val again = write()
+        assertEquals("Half a sen", textOf(again, R.id.text))
+        press(again, R.id.cancel)
+        waitFor("the window to close") { again.isDestroyed }
+        val fresh = write()
+        waitFor("the copied text") { textOf(fresh, R.id.text) == "Copied" }
+        assertTrue(pc.received.isEmpty())
+    }
+
+    @Test fun aCopiedPasswordIsNotShown() {
+        val password = ClipData.newPlainText("", "secret")
+        password.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+        copy(password)
+        val window = write()
+        Thread.sleep(500)
+        assertEquals("", textOf(window, R.id.text))
+        onScreen { assertFalse("There is nothing to send", window.findViewById<View>(R.id.send).isEnabled) }
+    }
+
+    @Test fun textThatIsTooLongIsNeverCutOff() {
+        val window = write()
+        onScreen {
+            val field = window.findViewById<EditText>(R.id.text)
+            field.setText("Short")
+            field.selectAll()
+            field.text.replace(0, field.length(), "x".repeat(TextActivity.MAX_LENGTH + 1))
+            assertEquals("Short", field.text.toString())
+        }
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+        onScreen {
+            val field = window.findViewById<EditText>(R.id.text)
+            assertEquals(context.getString(R.string.text_too_long), field.error?.toString())
+            field.text.replace(0, field.length(), "x".repeat(TextActivity.MAX_LENGTH))
+        }
+        press(window, R.id.send)
+        waitFor("the text on the PC") { pc.received.size == 1 }
+        assertEquals(TextActivity.MAX_LENGTH, pc.received[0].bytes.size)
+    }
+
     // ---- Versions ----
 
     @Test fun anOldPhoneAppOffersItsUpdate() {
@@ -220,10 +317,13 @@ class SendAndCollectTest {
 
     // ---- Helpers ----
 
-    private fun <T : Activity> open(type: Class<T>, intent: Intent): Activity {
+    private fun <T : Activity> open(type: Class<T>, intent: Intent): Activity =
+        opening(type) { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+
+    private fun <T : Activity> opening(type: Class<T>, start: () -> Unit): Activity {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val monitor = instrumentation.addMonitor(type.name, null, false)
-        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        start()
         return checkNotNull(instrumentation.waitForMonitorWithTimeout(monitor, 10_000)) { "${type.simpleName} didn't open" }.also(opened::add)
     }
 
@@ -236,6 +336,21 @@ class SendAndCollectTest {
         var text = ""
         InstrumentationRegistry.getInstrumentation().runOnMainSync { text = activity.findViewById<TextView>(id).text.toString() }
         return text
+    }
+
+    /** Nobody can type before it is in front, and only then does it show the clipboard. */
+    private fun write(): Activity = open(TextActivity::class.java, Intent(context, TextActivity::class.java)).also {
+        waitFor("the window to be in front") { it.hasWindowFocus() }
+    }
+
+    private fun copy(clip: ClipData) = context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+
+    private fun press(activity: Activity, id: Int) = onScreen { activity.findViewById<View>(id).performClick() }
+
+    private fun onScreen(action: () -> Unit) {
+        var failure: Throwable? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { runCatching(action).onFailure { failure = it } }
+        failure?.let { throw it }
     }
 
     private fun share(intent: Intent) = context.startActivity(intent.setClass(context, ShareActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

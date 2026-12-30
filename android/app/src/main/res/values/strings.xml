@@ -11,6 +11,7 @@
     <string name="paired_with">Set up with %1$s</string>
     <string name="to_pc">To your PC</string>
     <string name="pick_photos">Photos and screenshots</string>
+    <string name="write_text">Text or clipboard</string>
     <string name="pick_files">Any file</string>
     <string name="share_hint">Or tap Share in any app and choose PasteBounce. Then press Ctrl+V on your PC.</string>
     <string name="from_pc">From your PC</string>
@@ -74,6 +75,12 @@
     <string name="always_switch">Always switch without asking</string>
     <string name="switch_and_send">Switch and send</string>
     <string name="switch_and_get">Switch and get</string>
+
+    <!-- Text or clipboard -->
+    <string name="send_text">Send text</string>
+    <string name="text_hint">Type or paste here</string>
+    <string name="send">Send</string>
+    <string name="text_too_long">That\'s too long for here. Save it as a file and send the file.</string>
 
     <!-- Progress -->
     <string name="connecting">Connecting to your PC</string>

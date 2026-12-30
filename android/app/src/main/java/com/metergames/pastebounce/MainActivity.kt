@@ -42,6 +42,7 @@ class MainActivity : Activity() {
         showAway = state?.getBoolean("away") ?: false
 
         onTap(R.id.pickPhotos) { pick(photoPicker()) }
+        onTap(R.id.writeText) { startActivity(Intent(this, TextActivity::class.java)) }
         onTap(R.id.pickFiles) { pick(filePicker()) }
         onTap(R.id.collect) { startActivity(TransferActivity.forJob(this, Job.COLLECT)) }
         onTap(R.id.addTile) { addTile() }

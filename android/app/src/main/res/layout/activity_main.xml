@@ -76,6 +76,12 @@
                 android:text="@string/pick_photos" />
 
             <Button
+                android:id="@+id/writeText"
+                style="@style/Secondary"
+                android:layout_marginTop="12dp"
+                android:text="@string/write_text" />
+
+            <Button
                 android:id="@+id/pickFiles"
                 style="@style/Secondary"
                 android:layout_marginTop="12dp"

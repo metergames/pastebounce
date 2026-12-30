@@ -25,6 +25,8 @@ You need both. They're free, and tiny.
 
 **Phone to PC:** tap **Share** in any app, choose **PasteBounce**, and press Ctrl+V on your PC. One picture pastes as a picture. Several files paste as files. Files are also kept in `Downloads\PasteBounce`.
 
+**Text you copied on your phone:** open PasteBounce and tap **Text or clipboard**. You can change the text first, pick something older from your keyboard's clipboard history, or write something new.
+
 **PC to phone:** right-click files and choose **Send to > Phone**, or drop them on the PasteBounce window. **Send clipboard** sends the text or picture you just copied. Your phone collects it all when you open the app or tap **Get from PC**, which you can add to Quick Settings. With **Receive automatically** on, things arrive by themselves.
 
 <img src="docs/to-phone.png" width="720" alt="Three files wait in the PasteBounce window on the PC. The phone shows that three items arrived.">
