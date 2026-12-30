@@ -11,7 +11,8 @@ Based on what the code does on 2026-12-28. These are statements in the maintaine
 | App or game | App |
 | Free or paid | Free. This can't be changed to paid later. |
 | Package name | `com.metergames.pastebounce` |
-| App signing | **Use the project's own key**, not one made by Google. This is hard to undo. |
+| App signing | Google's key, which it makes by itself. The project's release key only signs what we upload. So a phone can't switch between the GitHub and Google Play copies without uninstalling the app first. |
+| Automatic protection | Installer check off. It adds Google's code to the app and sends people who got it from GitHub to Google Play. |
 
 ## App content
 
@@ -19,14 +20,15 @@ Based on what the code does on 2026-12-28. These are statements in the maintaine
 |---|---|
 | Privacy policy | `https://metergames.github.io/pastebounce/privacy.html` |
 | Ads | No ads |
-| App access | All of it is available without a login. Add the text from [review-notes.md](review-notes.md), because it needs the Windows app. |
-| Content rating | Category "All other app types". No to every question about violence, sexuality, language, controlled substances and gambling. Users can't meet or message other people: they only send to their own devices. Doesn't share their location. No purchases. |
+| Sign-in details | Yes, restricted, because Google counts "actions to be carried out on another device". No account is needed. Add the text from [review-notes.md](review-notes.md). |
+| Content rating | A person has to fill this in: the [rating organisation's terms](https://web.iarcservices.com/terms) don't allow automatic programs. Category "All other app types". No to every question about violence, sexuality, language, controlled substances and gambling. Users can't meet or message other people: they only send to their own devices. Doesn't share their location. No purchases. |
 | Target audience | 18 and over only. The app isn't made for children, and this avoids the extra rules for them. |
 | News app | No |
 | Government app | No |
 | Financial features | None |
 | Health | None |
 | Advertising ID | Not used |
+| Trader status | Doesn't apply to this app: it's free and earns nothing |
 
 ## Data safety
 
