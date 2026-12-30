@@ -154,11 +154,20 @@ jobs:
         run: ./gradlew :app:assembleRelease --console=plain
 
   emulator:
-    name: Phone app on an emulator
+    name: Phone app on an emulator (Android ${{ matrix.android }})
     needs: changes
     if: needs.changes.outputs.phone == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # From Android 15 on, apps have to make room for the keyboard and the system bars themselves.
+        include:
+          - android: 14
+            api: 34
+          - android: 16
+            api: 36
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -180,7 +189,7 @@ jobs:
       - name: "Send and collect (gradlew connectedDebugAndroidTest)"
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: aosp_atd
           arch: x86_64
           emulator-boot-timeout: 240

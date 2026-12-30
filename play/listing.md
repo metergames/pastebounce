@@ -4,9 +4,9 @@
 
 > PasteBounce: phone to PC
 
-**Short description** (80 at most)
+**Short description** (80 at most, and no price words like "free", or Google may not promote the app)
 
-> Share on your phone, press Ctrl+V on your PC. Needs the free Windows app.
+> Share on your phone, press Ctrl+V on your PC. Needs the Windows app too.
 
 **Full description** (4000 at most)
 

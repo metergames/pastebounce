@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.1
+
+**On your phone**
+
+- The keyboard no longer covers the field you're typing in, for example the pairing code during setup.
+- If something is missing or wrong when you connect, the app jumps to that field and says what to enter.
+- After the first connection, the app goes straight to what you can do now.
+- Typing a port replaces the one that was there. The pairing code appears in capitals, and the keyboard no longer suggests words for it.
+- Sideways, typing no longer hides the rest of the app.
+- Long messages no longer squeeze out the buttons, and long file names that don't fit end with "...".
+
+**On your PC**
+
+- The list of what you've sent no longer keeps a scroll bar it doesn't need after you make the window smaller.
+
 ## 1.0.0
 
 First public version.

@@ -2,6 +2,7 @@ package com.metergames.pastebounce
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.SharedPreferences.OnSharedPreferenceChangeListener
 import android.os.Build
 import android.provider.Settings
 import java.util.UUID
@@ -16,6 +17,11 @@ class Prefs(private val context: Context) {
     var code by Text("code")
     var pcName by Text("pcName")
     val isSetUp get() = host.isNotEmpty() && code.isNotEmpty()
+
+    /** Android forgets a listener that nobody else holds on to. */
+    fun watch(listener: OnSharedPreferenceChangeListener) = p.registerOnSharedPreferenceChangeListener(listener)
+
+    fun unwatch(listener: OnSharedPreferenceChangeListener) = p.unregisterOnSharedPreferenceChangeListener(listener)
 
     // ---- This phone ----
 
