@@ -6,7 +6,7 @@ Based on what the code does on 2026-12-28. These are statements in the maintaine
 
 | Question | Answer |
 |---|---|
-| App name | PasteBounce: phone to PC |
+| App name | PasteBounce: Phone to PC |
 | Default language | English (United States) |
 | App or game | App |
 | Free or paid | Free. This can't be changed to paid later. |

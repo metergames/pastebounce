@@ -37,7 +37,7 @@ Every pull request is checked automatically in a few minutes. You can run the sa
 | Android Lint | In `android`: `gradlew lintDebug` |
 | Style | `dotnet format windows`, and in `android`: `gradlew ktlintFormat` |
 
-The transfer test and the one with older versions replace what is on your clipboard. The emulator test clears PasteBounce's settings on the device it runs on.
+The transfer test and the one with older versions replace what is on your clipboard. The test on an emulator or phone runs on every connected device, clears PasteBounce's settings there and removes the app. To use only one device, set `ANDROID_SERIAL` to its name from `adb devices`.
 
 ## A few rules
 

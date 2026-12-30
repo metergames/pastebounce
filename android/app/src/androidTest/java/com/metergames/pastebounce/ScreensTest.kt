@@ -72,7 +72,18 @@ class ScreensTest {
         type(R.id.code, "abcd-efgh")
         press(R.id.save)
         assertComplaint(R.id.code)
-        onScreen { assertEquals("ABCD-EFGH", findViewById<TextView>(R.id.code).text.toString()) }
+        onScreen { assertEquals("ABCD-EFGH-", findViewById<TextView>(R.id.code).text.toString()) }
+    }
+
+    /** The way a keyboard does it: one letter after the other, where the cursor is. */
+    @Test fun theDashesOfTheCodeComeByThemselves() = onScreen {
+        val field = findViewById<EditText>(R.id.code)
+        field.requestFocus()
+        for (letter in "abcdefghjkmnpqrsx") field.text.insert(field.selectionEnd, letter.toString())
+        assertEquals("ABCD-EFGH-JKMN-PQRS", field.text.toString())
+        assertEquals("The cursor has to stay at the end", field.length(), field.selectionEnd)
+        repeat(13) { field.text.delete(field.selectionEnd - 1, field.selectionEnd) }
+        assertEquals("ABC", field.text.toString())
     }
 
     /** The window that says it worked is still on top then. */

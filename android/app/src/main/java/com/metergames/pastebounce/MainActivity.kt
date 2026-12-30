@@ -49,7 +49,6 @@ class MainActivity : Activity() {
         onTap(R.id.help) { browse(getString(R.string.website)) }
         onTap(R.id.privacy) { browse(getString(R.string.privacy_page)) }
         onTap(R.id.source) { browse(getString(R.string.source_page)) }
-        onTap(R.id.version) { runCatching { startActivity(newestVersion(this)) } }
         text(R.id.version, getString(R.string.version, packageManager.getPackageInfo(packageName, 0).versionName))
         onTap(R.id.connectionToggle) {
             showConnection = !showConnection
@@ -65,7 +64,9 @@ class MainActivity : Activity() {
         onTap(R.id.vpnProfile) { setUpVpn() }
         onTap(R.id.save) { if (save()) startActivity(TransferActivity.forJob(this, Job.TEST)) }
 
-        field(R.id.code).filters = arrayOf(InputFilter.AllCaps()) // So it looks like the one on the PC.
+        // So it looks like the one on the PC.
+        field(R.id.code).filters = arrayOf(InputFilter.AllCaps())
+        field(R.id.code).addTextChangedListener(CodeDashes())
         field(R.id.host).setText(prefs.host)
         val port = prefs.port.toString()
         field(R.id.port).setText(port)
