@@ -31,8 +31,5 @@ windows/obj/
 .DS_Store
 Thumbs.db
 
-# Uploaded to YouTube for Google Play, too big for the repo
-play/*.mp4
-
 # Older versions that .github/try-older-versions.sh builds
 /older/
