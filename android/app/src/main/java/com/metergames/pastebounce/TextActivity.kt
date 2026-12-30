@@ -67,14 +67,17 @@ class TextActivity : Activity() {
     }
 
     override fun onStop() {
-        // Going back to the app from the home screen closes this window. What someone wrote must survive that.
-        draft = field.text.toString().takeIf { !isFinishing && it.isNotEmpty() && it != copied }
+        // Going back to the app from the home screen closes this window. What someone wrote must survive that, until it is on the PC.
+        val arrived = sending && onItsWay == null
+        draft = field.text.toString().takeIf { !isFinishing && !arrived && it.isNotEmpty() && it != copied }
         super.onStop()
     }
 
     private fun send() {
+        val text = field.text.toString()
+        onItsWay = text
         hide(true)
-        startActivityForResult(TransferActivity.forText(this, field.text.toString()), 0)
+        startActivityForResult(TransferActivity.forText(this, text), 0)
     }
 
     @Deprecated("Plain Activity has no replacement")
@@ -120,5 +123,12 @@ class TextActivity : Activity() {
         /** Only in memory, because they may contain a password. The second one tells whether anything was changed. */
         private var draft: String? = null
         private var copied = ""
+        private var onItsWay: String? = null
+
+        /** Nobody may be looking any more, or they are already writing the next text. That one has to stay. */
+        fun arrived(text: String) {
+            if (draft == text) draft = null
+            if (onItsWay == text) onItsWay = null
+        }
     }
 }

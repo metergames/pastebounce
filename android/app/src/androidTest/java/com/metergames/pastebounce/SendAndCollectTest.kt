@@ -9,6 +9,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.os.PersistableBundle
 import android.provider.MediaStore
 import android.provider.MediaStore.MediaColumns
@@ -17,6 +18,8 @@ import android.widget.EditText
 import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import java.io.ByteArrayOutputStream
 import java.util.UUID
 import org.junit.After
@@ -229,10 +232,8 @@ class SendAndCollectTest {
         val window = opening(TextActivity::class.java) { press(main, R.id.writeText) }
         waitFor("the copied text") { textOf(window, R.id.text) == "Copied" }
         onScreen { window.findViewById<EditText>(R.id.text).setText("Half a sen") }
-        context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        waitFor("the app to be gone") { !main.hasWindowFocus() && window.window.decorView.windowVisibility != View.VISIBLE }
-        context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        waitFor("only the main screen") { window.isDestroyed && main.hasWindowFocus() }
+        leave(window)
+        comeBack(main, window)
 
         val again = write()
         assertEquals("Half a sen", textOf(again, R.id.text))
@@ -241,6 +242,33 @@ class SendAndCollectTest {
         val fresh = write()
         waitFor("the copied text") { textOf(fresh, R.id.text) == "Copied" }
         assertTrue(pc.received.isEmpty())
+    }
+
+    /** Otherwise it would look as if it hadn't been sent. */
+    @Test fun textThatWasSentIsGoneAfterLeavingTheApp() {
+        copy(ClipData.newPlainText("", "Copied"))
+        val main = open(MainActivity::class.java, Intent(context, MainActivity::class.java))
+        for (arrivesFirst in listOf(true, false)) {
+            val window = opening(TextActivity::class.java) { press(main, R.id.writeText) }
+            waitFor("the copied text") { textOf(window, R.id.text) == "Copied" }
+            onScreen { window.findViewById<EditText>(R.id.text).setText("Already sent") }
+            pc.requests.clear()
+            if (arrivesFirst) {
+                val progress = opening(TransferActivity::class.java) { press(window, R.id.send) }
+                waitFor("the good news") { textOf(progress, R.id.cancel) == context.getString(R.string.close) }
+                leave(window)
+            } else {
+                synchronized(pc.waiting) {
+                    opening(TransferActivity::class.java) { press(window, R.id.send) }
+                    leave(window)
+                }
+                waitFor("the phone to know that it arrived") { pc.requests.dropWhile { it != 1 }.contains(2) }
+            }
+            comeBack(main, window)
+        }
+        val next = write()
+        waitFor("the copied text") { textOf(next, R.id.text) == "Copied" }
+        assertEquals(2, pc.received.size)
     }
 
     @Test fun aCopiedPasswordIsNotShown() {
@@ -328,7 +356,7 @@ class SendAndCollectTest {
     }
 
     private fun close(activity: Activity) {
-        activity.finish()
+        onScreen { activity.finish() }
         waitFor("the window to close") { activity.isDestroyed }
     }
 
@@ -341,6 +369,21 @@ class SendAndCollectTest {
     /** Nobody can type before it is in front, and only then does it show the clipboard. */
     private fun write(): Activity = open(TextActivity::class.java, Intent(context, TextActivity::class.java)).also {
         waitFor("the window to be in front") { it.hasWindowFocus() }
+    }
+
+    private fun leave(window: Activity) {
+        context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val gone = setOf(Stage.STOPPED, Stage.DESTROYED)
+        waitFor("the app to be gone") {
+            var stage: Stage? = null
+            onScreen { stage = ActivityLifecycleMonitorRegistry.getInstance().getLifecycleStageOf(window) }
+            stage in gone
+        }
+    }
+
+    private fun comeBack(main: Activity, window: Activity) {
+        context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        waitFor("only the main screen") { window.isDestroyed && main.hasWindowFocus() }
     }
 
     private fun copy(clip: ClipData) = context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
@@ -404,9 +447,16 @@ class SendAndCollectTest {
     private fun waitFor(what: String, done: () -> Boolean) {
         val end = System.nanoTime() + 20_000_000_000
         while (!done()) {
-            assertTrue("Waited 20 seconds for $what", System.nanoTime() < end)
+            if (System.nanoTime() > end) throw AssertionError("Waited 20 seconds for $what. In front: ${inFront()}")
             Thread.sleep(50)
         }
+    }
+
+    /** With a system message or the lock screen in front, the app can't get any further, and that isn't its fault. */
+    private fun inFront(): String {
+        val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys window")
+        val lines = ParcelFileDescriptor.AutoCloseInputStream(output).bufferedReader().use { it.readLines() }
+        return lines.firstOrNull { "mCurrentFocus=" in it }?.substringAfter('=') ?: "unknown"
     }
 
     private companion object {
