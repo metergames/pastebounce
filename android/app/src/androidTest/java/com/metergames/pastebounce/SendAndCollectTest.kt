@@ -142,6 +142,33 @@ class SendAndCollectTest {
         waitFor("the second answer") { textOf(again, R.id.title).startsWith("Nothing") }
     }
 
+    @Test fun aFileThatDoesNotFitDoesNotHoldUpTheOthers() {
+        val stem = "fits-${System.nanoTime()}"
+        synchronized(pc.waiting) { pc.waiting["f".repeat(32)] = StandInPc.Item("Movie.mkv", false, ByteArray(0), size = 1L shl 50) }
+        wait("$stem.txt", listOf("small"))
+        val sheet = open(TransferActivity::class.java, TransferActivity.forJob(context, TransferService.Job.COLLECT))
+        waitFor("the small file") { textOf(sheet, R.id.title) == "$stem.txt" }
+        assertTrue(textOf(sheet, R.id.detail).endsWith(context.getString(R.string.no_space, "Movie.mkv")))
+        assertEquals(setOf("Movie.mkv"), synchronized(pc.waiting) { pc.waiting.values.map { it.name }.toSet() })
+        assertEquals(mapOf("$stem.txt" to "small"), storedAs(stem))
+    }
+
+    /** Otherwise it would look as if it had been downloaded again. */
+    @Test fun whatWasShownIsNotShownAgain() {
+        val stem = "shown-${System.nanoTime()}"
+        fun tapShows(job: TransferService.Job, title: String) {
+            val sheet = open(TransferActivity::class.java, TransferActivity.forJob(context, job))
+            waitFor(title) { textOf(sheet, R.id.title).startsWith(title) }
+            close(sheet)
+        }
+        wait("$stem-a.txt", listOf("a"))
+        tapShows(TransferService.Job.TEST, "$stem-a.txt")
+        wait("$stem-b.txt", listOf("b"))
+        tapShows(TransferService.Job.COLLECT, "$stem-b.txt")
+        tapShows(TransferService.Job.COLLECT, "Nothing")
+        assertEquals(setOf("$stem-a.txt", "$stem-b.txt"), storedAs(stem).keys)
+    }
+
     @Test fun nothingIsSentWithTheWrongCode() {
         Prefs(context).code = "WRNG-WRNG-WRNG-WRNG"
         share(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "secret"))

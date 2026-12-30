@@ -1,5 +1,6 @@
 package com.metergames.pastebounce
 
+import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
@@ -29,6 +30,10 @@ class Collector(private val context: Context) {
         var problem: String? = null
         try {
             waiting.items.forEachIndexed { index, item ->
+                if (item.size > freeSpace() && !prefs.isSaved(item.id)) {
+                    problem = context.getString(R.string.no_space, item.name) // The others may still fit.
+                    return@forEachIndexed
+                }
                 try {
                     if (!prefs.isSaved(item.id)) {
                         val title = if (waiting.items.size == 1) {
@@ -51,6 +56,11 @@ class Collector(private val context: Context) {
         }
         return Collected(arrived, problem, waiting.revision)
     }
+
+    /** What Android suggests instead keeps a big reserve, so a phone that is nearly full would refuse even a small file. */
+    @SuppressLint("UsableSpace")
+    @Suppress("DEPRECATION")
+    private fun freeSpace(): Long = Environment.getExternalStorageDirectory().usableSpace
 
     private fun takeText(pc: PcClient, item: WaitingItem): Arrived {
         val bytes = ByteArrayOutputStream()

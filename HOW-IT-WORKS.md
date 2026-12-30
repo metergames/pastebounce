@@ -19,7 +19,9 @@ Two small apps that talk to each other directly. There is no server in between.
 
 The PC only puts it on a list. The phone collects it when you open the app (it shows what arrived at the top), tap **Get from PC**, send something, or straight away if **Receive automatically** is on. In that last case the phone keeps one quiet connection open, and the PC answers as soon as the list changes. Neither side checks on a timer.
 
-An item leaves the list only after the phone has said that it's saved. Every item has a random ID, so a dropped connection neither loses it nor delivers it twice.
+An item leaves the list only after the phone has said that it's saved. Every item has a random ID, so a dropped connection neither loses it nor delivers it twice. The PC window keeps showing the last 20 delivered items under their own heading, until PasteBounce closes. They aren't sent again.
+
+**Nothing is ever replaced.** If a file with the same name is already there, the new one gets a number: `photo (2).jpg` on the PC, `photo (1).jpg` on the phone. Android stops counting after about 30, so from then on the phone puts the time in the name. If something doesn't fit on the phone, it stays on the PC's list and the rest still arrives.
 
 ## Updates
 

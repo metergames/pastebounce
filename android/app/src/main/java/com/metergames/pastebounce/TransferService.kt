@@ -101,7 +101,10 @@ class TransferService : Service() {
                 }
                 var got = Collector(this).collect(pc) { if (sent) notifications.notify(NOTIFICATION, notification(it)) else report(it) }
                 // Opening the app has often collected it a moment before the tap. Then "nothing is waiting" would be wrong.
-                if (job == Job.COLLECT) got = Collected(Arrivals.takeRecent(), got.problem, got.revision)
+                if (job == Job.COLLECT || job == Job.TEST) {
+                    val recent = Arrivals.takeRecent() // Also when there is something new, or the next tap would show this again.
+                    if (job == Job.COLLECT && got.items.isEmpty()) got = Collected(recent, got.problem, got.revision)
+                }
                 if (!sent) report(collectedMessage(job, pc.pcName, got))
             }
         } catch (e: Exception) {

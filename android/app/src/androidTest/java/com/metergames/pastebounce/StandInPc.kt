@@ -33,7 +33,7 @@ import kotlin.concurrent.thread
  * The wire format is described in Protocol.cs, and tests/ProtocolHarness.kt checks it against the real PC app.
  */
 class StandInPc(private val code: String, private val newest: Int = 3, private val oldest: Int = 3) : AutoCloseable {
-    class Item(val name: String, val isText: Boolean, val bytes: ByteArray)
+    class Item(val name: String, val isText: Boolean, val bytes: ByteArray, val size: Long = bytes.size.toLong())
 
     /** What the phone has sent. */
     val received = CopyOnWriteArrayList<Item>()
@@ -155,7 +155,7 @@ class StandInPc(private val code: String, private val newest: Int = 3, private v
                     output.write(id.chunked(2).map { it.toInt(16).toByte() }.toByteArray())
                     output.write(if (item.isText) 1 else 0)
                     output.text(item.name)
-                    output.writeLong(item.bytes.size.toLong())
+                    output.writeLong(item.size)
                 }
             }
             3 -> {

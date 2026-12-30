@@ -12,7 +12,9 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import java.io.IOException
 import java.util.concurrent.Semaphore
@@ -151,20 +153,26 @@ class ReceiveService : Service() {
         while (running) {
             quietSince = 0
             awake.acquire(TimeUnit.HOURS.toMillis(1))
-            val revision = Collector(this).collect(pc) { show(it.title) }.revision
-            show(getString(R.string.receive_connected, pc.pcName))
+            val got = Collector(this).collect(pc) { show(it.title) }
+            show(got.problem ?: getString(R.string.receive_connected, pc.pcName))
             quietSince = System.nanoTime()
             awake.release()
-            pc.waitForChange(revision)
+            pc.waitForChange(got.revision)
         }
     }
 
-    private var shown = ""
+    @Volatile private var shown = ""
+    private val main = Handler(Looper.getMainLooper())
+
+    /** Android drops updates that come too fast, so the last one is repeated once it's quiet. */
+    private val repeat = Runnable { if (running) notifications.notify(NOTIFICATION, notification(shown)) }
 
     private fun show(text: String) {
         if (!running || text == shown) return
         shown = text
         notifications.notify(NOTIFICATION, notification(text))
+        main.removeCallbacks(repeat)
+        main.postDelayed(repeat, 1500)
     }
 
     private fun notification(text: String): Notification {
