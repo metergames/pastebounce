@@ -121,6 +121,7 @@ open class TransferActivity : Activity() {
 
         if (p.done && !finished) {
             finished = true
+            if (!p.failed) setResult(RESULT_OK)
             cancelButton.setText(if (p.askToSwitchVpn) R.string.cancel else R.string.close)
             if (!p.failed && p.open == null) titleView.postDelayed(::finish, if (job == Job.COLLECT) 4000 else 1600)
         }
@@ -161,6 +162,8 @@ open class TransferActivity : Activity() {
             clipData = ClipData.newRawUri(null, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
+
+        fun forText(context: Context, text: String): Intent = forJob(context, Job.SEND).putExtra(Intent.EXTRA_TEXT, text)
 
         fun forJob(context: Context, job: Job): Intent = Intent(context, TransferActivity::class.java).putExtra(EXTRA_JOB, job.name)
     }

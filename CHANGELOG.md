@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0
+
+**On your phone**
+
+- New button: **Text or clipboard**. It shows what you copied last, so you can send it as it is, change it first, or write something else. If your keyboard keeps a clipboard history, you can also pick something older from there.
+
 ## 1.0.2
 
 **On your phone**

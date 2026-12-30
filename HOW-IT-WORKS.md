@@ -56,7 +56,7 @@ Every change is tried with the last release and the oldest one that is still sup
 - **Why nobody can sit in the middle:** no authority vouches for the PC's certificate, so the certificate alone proves nothing. Both sides therefore prove that they know the code with an HMAC-SHA256 that also covers the certificate's fingerprint. Someone in the middle has to use a different certificate, so the proofs don't match and both sides hang up before any file is sent.
 - **The phone can't browse your PC.** It can only ask for items on the list, by their random ID. No request contains a path.
 - **File names from the network** are cleaned on both sides, so they can't choose a folder or hide what kind of file it is. Received files are never opened by themselves.
-- **Clipboard text** waiting for the phone stays in memory and is never written to a file or the log.
+- **Clipboard text** waiting for the phone stays in memory and is never written to a file or the log. The same goes for text you write on the phone. The phone app looks at the phone's clipboard only when you tap **Text or clipboard**, and doesn't show what another app has marked as sensitive, such as a password.
 - **The firewall rule** lets in this one program, on the port you chose, from home and VPN addresses only. Nothing listens until you have chosen.
 
 **What it doesn't protect against:** someone who already controls your unlocked PC or phone, or who has seen your pairing code. In that case, click **New code** on the PC. Every phone then has to be paired again.
@@ -70,6 +70,7 @@ It is described at the top of [`Protocol.cs`](windows/src/Protocol.cs). [`PcClie
 | Phone app | |
 |---|---|
 | `ShareActivity`, `TransferActivity` | The small window that shows progress |
+| `TextActivity` | The small window for text you copied or want to write |
 | `TransferService` | Does the actual sending and collecting |
 | `ReceiveService` | The quiet connection for "Receive automatically" |
 | `Connector`, `VpnControl` | Reaching the PC, with or without the VPN |
