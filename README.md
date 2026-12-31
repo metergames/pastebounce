@@ -7,16 +7,16 @@
 
 You need both. They're free, and tiny.
 
-| [PasteBounce for Windows](https://github.com/metergames/pastebounce/releases/latest/download/pastebounce-windows.exe) | [PasteBounce for Android](https://github.com/metergames/pastebounce/releases/latest/download/pastebounce-android.apk) |
+| [PasteBounce for Windows](https://github.com/metergames/pastebounce/releases/latest/download/pastebounce-windows.exe) | [PasteBounce for Android, on Google Play](https://play.google.com/store/apps/details?id=com.metergames.pastebounce) |
 |---|---|
-| 0.2 MB, for Windows 11 and up-to-date Windows 10 | 0.1 MB, for Android 10 and newer |
+| 0.2 MB, for Windows 11 and up-to-date Windows 10 | 0.1 MB, for Android 10 and newer. Without Google Play: [get the APK](https://github.com/metergames/pastebounce/releases/latest/download/pastebounce-android.apk) |
 
 **Windows will warn you the first time.** The program isn't signed, because a certificate costs money every year, so Windows says it doesn't know it. Click **More info**, then **Run anyway**. If you'd rather not take my word for it, compare your download with `SHA256SUMS.txt` in the [release](https://github.com/metergames/pastebounce/releases/latest), or [build it yourself](CONTRIBUTING.md).
 
 ## Set it up
 
 1. **PC:** open `pastebounce-windows.exe`. Choose a port and a connection, or keep what's there, and click **Continue**. Windows asks for permission once: click **Yes**. PasteBounce then waits next to the clock, behind the little **^**.
-2. **Phone:** install the APK. Android asks you once to allow installing apps from your browser.
+2. **Phone:** install the app from Google Play. If you use the APK instead, Android asks you once to allow installing apps from your browser.
 3. **Connect them:** on the phone, type in the address and code that the PC shows under **Phone setup**. Your phone has to be on the same network as your PC.
 
 <img src="docs/setup.png" width="720" alt="The Phone setup page on the PC shows an address, a port and a pairing code. The phone has fields for the same three things.">
