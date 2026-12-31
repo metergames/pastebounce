@@ -11,7 +11,7 @@ You need both. They're free, and tiny.
 |---|---|
 | 0.2 MB, for Windows 11 and up-to-date Windows 10 | 0.1 MB, for Android 10 and newer. Without Google Play: [get the APK](https://github.com/metergames/pastebounce/releases/latest/download/pastebounce-android.apk) |
 
-**Windows will warn you the first time.** The program isn't signed, because a certificate costs money every year, so Windows says it doesn't know it. Click **More info**, then **Run anyway**. If you'd rather not take my word for it, compare your download with `SHA256SUMS.txt` in the [release](https://github.com/metergames/pastebounce/releases/latest), or [build it yourself](CONTRIBUTING.md).
+**Windows will warn you the first time.** It doesn't know who made the program, because that takes a certificate that costs money every year. Click **More info**, then **Run anyway**. If you'd rather not take my word for it, compare your download with `SHA256SUMS.txt` in the [release](https://github.com/metergames/pastebounce/releases/latest), or [build it yourself](CONTRIBUTING.md).
 
 ## Set it up
 
@@ -64,7 +64,7 @@ To uninstall it, use **Installed apps** in Windows, or **Remove from this PC** i
 ## Private and secure
 
 - Your files go straight from one device to the other. There's no server, no account, no ads and no tracking.
-- The PC app asks GitHub once a day if there's a new version, and only installs one that carries this project's signature. You can turn that off. The phone app only ever talks to your PC.
+- The PC app asks GitHub once a day if there's a new version. Before it installs one, it [checks that it really comes from this project](HOW-IT-WORKS.md#updates). You can turn that off. The phone app only ever talks to your PC.
 - Every transfer is encrypted, and only phones that know your pairing code get in.
 - Your phone can only collect what you put on the list. It can't look around on your PC.
 - Nothing that arrives is ever opened by itself.
